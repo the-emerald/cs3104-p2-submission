@@ -3,9 +3,9 @@
 //
 
 #include <stdio.h>
-#include "../fat8.h"
+#include "fat8.h"
 
 int main() {
-    printf("Hello world!\n");
-    make_fs("foobar");
+    printf("Test 1: make_fs\n");
+    make_fs("test1.f8");
 }

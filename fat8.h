@@ -7,14 +7,19 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include <stdint.h>
 
-// Housekeeping functions
+#define MAGIC 0x594d4d45
+#define BLOCK_SIZE 8
+#define MAX_ENTRIES 16
+#define MAX_BLOCKS 254
+
+
 int make_fs(char* store_name);
 int mount_fs(char* store_name);
-int sync();
+int sync_();
 int umount_fs();
 
-// FS operations
 int fs_create(char* name);
 int fs_delete(char* name);
 int fs_filesize(char* name);

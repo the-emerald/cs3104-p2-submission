@@ -14,7 +14,7 @@ fat8.o: fat8.c $(DEPS)
 	$(CC) $(CFLAGS) fat8.c -o fat8.o
 
 test1.o:
-	$(CC) $(CFLAGS) tests/test1.c -o test1.o
+	$(CC) $(CFLAGS) test1.c -o test1.o
 
 clean:
-	rm -f test1 *.o
+	rm -f test1 *.o *.f8
