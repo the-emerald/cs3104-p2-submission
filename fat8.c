@@ -143,7 +143,7 @@ int writeBlock(int block, char *buf) {
 }
 
 struct DataRegion {
-    struct Block data[MAX_BLOCKS];
+    struct Block data[TOTAL_BLOCKS];
 } dataRegion;
 
 int readDataRegion() {
@@ -198,8 +198,8 @@ void fs_visualise() {
     }
 
     printf("Data region:\n");
-    for (int i = 0; i < MAX_BLOCKS; i++) {
-        for (int j = 0; j < BLOCK_SIZE/(8*2); j++) {
+    for (int i = 0; i < TOTAL_BLOCKS; i++) {
+        for (int j = 0; j < BLOCK_SIZE; j++) {
             printf("%X", dataRegion.data[i].blk[j]);
         }
         printf(" ");

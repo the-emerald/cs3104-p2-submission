@@ -10,9 +10,10 @@
 #include <stdint.h>
 
 #define MAGIC 0x594d4d45        // Magic ID number
-#define BLOCK_SIZE (8 * 8)      // *8 to get bits
+#define BLOCK_SIZE 8            // Size of each block
 #define MAX_ENTRIES 16          // Max number of entries in root directory
 #define MAX_BLOCKS 254          // Max number of blocks
+#define TOTAL_BLOCKS 256        // Max number of blocks, including the unaddressable 0x00 and 0xFF.
 
 #define VBR_START 0
 #define FAT_REGION_START (3*32)
