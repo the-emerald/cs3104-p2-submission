@@ -237,7 +237,7 @@ int make_fs(char* store_name) {
 
     // Write data region (all zeros)
     char nothing = 0;
-    for (int i = 0; i < MAX_BLOCKS * BLOCK_SIZE; i++) {
+    for (int i = 0; i < TOTAL_BLOCKS * BLOCK_SIZE; i++) {
         write(fd, &nothing, sizeof(char));
     }
 
