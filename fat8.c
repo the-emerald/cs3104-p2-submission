@@ -142,43 +142,43 @@ int writeBlock(int block, char *buf) {
     return -1;
 }
 
-struct DataRegion {
-    struct Block data[TOTAL_BLOCKS];
-} dataRegion;
+//struct DataRegion {
+//    struct Block data[TOTAL_BLOCKS];
+//} dataRegion;
 
-int readDataRegion() {
-    int e;
-    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
-    if (e == -1) {
-        perror("seek error");
-        return -1;
-    }
+//int readDataRegion() {
+//    int e;
+//    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
+//    if (e == -1) {
+//        perror("seek error");
+//        return -1;
+//    }
+//
+//    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
+//    if (e == -1) {
+//        perror("could not read data region");
+//        return -1;
+//    }
+//
+//    return 0;
+//}
 
-    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
-    if (e == -1) {
-        perror("could not read data region");
-        return -1;
-    }
-
-    return 0;
-}
-
-int writeDataRegion() {
-    int e;
-    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
-    if (e == -1) {
-        perror("seek error");
-        return -1;
-    }
-
-    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
-    if (e == -1) {
-        perror("could not write data region");
-        return -1;
-    }
-
-    return 0;
-}
+//int writeDataRegion() {
+//    int e;
+//    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
+//    if (e == -1) {
+//        perror("seek error");
+//        return -1;
+//    }
+//
+//    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
+//    if (e == -1) {
+//        perror("could not write data region");
+//        return -1;
+//    }
+//
+//    return 0;
+//}
 
 void fs_visualise() {
     printf("FD: %u\n", fileSystemFD);
@@ -198,9 +198,12 @@ void fs_visualise() {
     }
 
     printf("Data region:\n");
+    lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
     for (int i = 0; i < TOTAL_BLOCKS; i++) {
         for (int j = 0; j < BLOCK_SIZE; j++) {
-            printf("%X", dataRegion.data[i].blk[j]);
+            unsigned char value;
+            read(fileSystemFD, &value, 1);
+            printf("%X", value);
         }
         printf(" ");
     }
@@ -271,11 +274,6 @@ int mount_fs(char* store_name) {
     }
 
     e = readRootDirectory();
-    if (e == -1) {
-        return -1;
-    }
-
-    e = readDataRegion();
     if (e == -1) {
         return -1;
     }
