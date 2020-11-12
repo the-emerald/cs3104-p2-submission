@@ -6,6 +6,14 @@
 #include "fat8.h"
 
 int main() {
-    printf("Test 1: make_fs\n");
-    make_fs("test1.f8");
+    int e;
+    printf("Test 1: Make FS and Mount FS\n");
+    e = make_fs("test1.f8");
+    if (e == -1) {
+        perror("could not make fs");
+    }
+    e = mount_fs("test1.f8");
+    if (e == -1) {
+        perror("could not mount fs");
+    }
 }

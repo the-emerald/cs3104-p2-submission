@@ -7,26 +7,175 @@
 #include <fcntl.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <stdbool.h>
 
+// typedef
+struct VolumeBootRecord;
+struct FATRegion;
+
+struct Entry;
+struct RootDirectory;
+
+struct Block;
+struct DataRegion;
+
+// The fd of the underlying file system
+int fileSystemFD;
+bool mounted;
 
 struct VolumeBootRecord {
     uint32_t magic;
     uint32_t block_size;
     uint32_t max_entries;
-};
+} volumeBootRecord;
+
+int readVolumeBootRecord() {
+    int e;
+    e = lseek(fileSystemFD, VBR_START, SEEK_SET);
+    if (e == -1) {
+        perror("seek error");
+        return -1;
+    }
+
+    e = read(fileSystemFD, &volumeBootRecord, sizeof(volumeBootRecord));
+    if (e == -1) {
+        perror("could not read VBR");
+        return -1;
+    }
+    return 0;
+}
 
 struct FATRegion {
-    // TODO: define FAT
     uint8_t fat[MAX_BLOCKS];
+} fatRegion;
+
+// Reads FAT from FD into the global
+int readFAT() {
+    int e;
+    e = lseek(fileSystemFD, FAT_REGION_START, SEEK_SET);
+    if (e == -1) {
+        perror("seek error");
+        return -1;
+    }
+
+    e = read(fileSystemFD, &fatRegion, sizeof(fatRegion));
+    if (e == -1) {
+        perror("could not read FAT");
+        return -1;
+    }
+    return 0;
+}
+
+// Writes FAT from the global to the FD
+int writeFAT() {
+    // TODO: write fat
+    perror("unimplemented");
+    return -1;
+}
+
+struct Entry {
+    char fileName[32];
+    uint16_t index;
+    uint16_t size;
 };
 
 struct RootDirectory {
-    unsigned char directory[MAX_ENTRIES * 36];
+     struct Entry directory[MAX_ENTRIES];
+} rootDirectory;
+
+// Reads Root directory from FD into the global
+int readRootDirectory() {
+    int e;
+    e = lseek(fileSystemFD, ROOT_DIRECTORY_START, SEEK_SET);
+    if (e == -1) {
+        perror("seek error");
+        return -1;
+    }
+
+    e = read(fileSystemFD, &rootDirectory, sizeof(rootDirectory));
+    if (e == -1) {
+        perror("could not read root directory");
+        return -1;
+    }
+    return 0;
+}
+
+// Writes Root Directory from the global to the FD
+int writeRootDirectory() {
+    // TODO: write root directory
+    perror("unimplemented");
+    return -1;
+}
+
+struct Block {
+    unsigned char blk[BLOCK_SIZE];
 };
 
+int readBlock(int block, struct Block *buf) {
+    // TODO: read block
+    perror("unimplemented");
+    return -1;
+}
+
+int writeBlock(int block, char *buf) {
+    // TODO: write block
+    perror("unimplemented");
+    return -1;
+}
+
 struct DataRegion {
-    unsigned char data[BLOCK_SIZE * MAX_BLOCKS];
-};
+    struct Block data[MAX_BLOCKS];
+} dataRegion;
+
+int readDataRegion() {
+    int e;
+    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
+    if (e == -1) {
+        perror("seek error");
+        return -1;
+    }
+
+    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
+    if (e == -1) {
+        perror("could not read data region");
+        return -1;
+    }
+
+    return 0;
+}
+
+int writeDataRegion() {
+    // TODO: write data region
+    perror("unimplemented");
+    return -1;
+}
+
+void fs_visualise() {
+    printf("FD: %u\n", fileSystemFD);
+    printf("VBR: ");
+    printf("%u, %u, %u\n", volumeBootRecord.magic, volumeBootRecord.block_size, volumeBootRecord.max_entries);
+
+    printf("FAT Table:\n");
+    for (int i = 0; i < MAX_BLOCKS; i++) {
+        printf("%#02X ", fatRegion.fat[i]);
+    }
+    printf("\n");
+
+    printf("Root directory:\n");
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        struct Entry entry = rootDirectory.directory[i];
+        printf("%s, %u, %u\n", entry.fileName, entry.index, entry.size);
+    }
+
+    printf("Data region:\n");
+    for (int i = 0; i < MAX_BLOCKS; i++) {
+        for (int j = 0; j < BLOCK_SIZE/(8*2); j++) {
+            printf("%X", dataRegion.data[i].blk[j]);
+        }
+        printf(" ");
+    }
+    printf("\n");
+}
 
 int make_fs(char* store_name) {
     int error;
@@ -49,12 +198,18 @@ int make_fs(char* store_name) {
     write(fd, &fat, sizeof(fat));
 
     // Write root directory
-    struct RootDirectory rd = {};
-    write(fd, &rd, sizeof(rd));
+    struct Entry emptyEntry = {
+            "", 0, 0
+    };
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        write(fd, &emptyEntry, sizeof(emptyEntry));
+    }
 
-    // Write data region
-    struct DataRegion dr = {};
-    write(fd, &dr, sizeof(dr));
+    // Write data region (all zeros)
+    char nothing = 0;
+    for (int i = 0; i < MAX_BLOCKS * BLOCK_SIZE; i++) {
+        write(fd, &nothing, sizeof(char));
+    }
 
     // Close FS
     error = close(fd);
@@ -62,6 +217,40 @@ int make_fs(char* store_name) {
         perror("could not close fs");
         return -1;
     }
+
+    return 0;
+}
+
+int mount_fs(char* store_name) {
+    int e;
+
+    fileSystemFD = open(store_name, O_RDWR);
+    if (fileSystemFD == -1) {
+        perror("could not open fs");
+        return -1;
+    }
+    // Populate structs
+    e = readVolumeBootRecord();
+    if (e == -1 || volumeBootRecord.magic != MAGIC) {
+        return -1;
+    }
+
+    e = readFAT();
+    if (e == -1) {
+        return -1;
+    }
+
+    e = readRootDirectory();
+    if (e == -1) {
+        return -1;
+    }
+
+    e = readDataRegion();
+    if (e == -1) {
+        return -1;
+    }
+
+    fs_visualise();
 
     return 0;
 }

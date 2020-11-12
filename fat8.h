@@ -10,9 +10,15 @@
 #include <stdint.h>
 
 #define MAGIC 0x594d4d45
-#define BLOCK_SIZE 8
+#define BLOCK_SIZE (8 * 8)      // *8 to get bits
 #define MAX_ENTRIES 16
 #define MAX_BLOCKS 254
+
+#define VBR_START 0
+#define FAT_REGION_START (3*32)
+#define ROOT_DIRECTORY_START (FAT_REGION_START + 254)
+#define DATA_REGION_START (ROOT_DIRECTORY_START + (MAX_ENTRIES * 36))
+
 
 
 int make_fs(char* store_name);
@@ -29,5 +35,7 @@ int fs_close(int fildes);
 int fs_read(int fildes, void *buf, size_t nbyte);
 int fs_write(int fildes, void *buf, size_t nbyte);
 int fs_lseek(int fildes, off_t offset);
+
+void fs_visualise();
 
 #endif //CS3104_P2_FAT8_H
