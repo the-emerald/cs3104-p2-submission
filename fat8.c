@@ -20,8 +20,7 @@ struct Block;
 struct DataRegion;
 
 // The fd of the underlying file system
-int fileSystemFD;
-bool mounted;
+int fileSystemFD = -1;
 
 struct VolumeBootRecord {
     uint32_t magic;
@@ -68,9 +67,19 @@ int readFAT() {
 
 // Writes FAT from the global to the FD
 int writeFAT() {
-    // TODO: write fat
-    perror("unimplemented");
-    return -1;
+    int e;
+    e = lseek(fileSystemFD, FAT_REGION_START, SEEK_SET);
+    if (e == -1) {
+        perror("seek error");
+        return -1;
+    }
+
+    e = write(fileSystemFD, &fatRegion, sizeof(fatRegion));
+    if (e == -1) {
+        perror("could not write FAT");
+        return -1;
+    }
+    return 0;
 }
 
 struct Entry {
@@ -102,9 +111,19 @@ int readRootDirectory() {
 
 // Writes Root Directory from the global to the FD
 int writeRootDirectory() {
-    // TODO: write root directory
-    perror("unimplemented");
-    return -1;
+    int e;
+    e = lseek(fileSystemFD, ROOT_DIRECTORY_START, SEEK_SET);
+    if (e == -1) {
+        perror("seek error");
+        return -1;
+    }
+
+    e = write(fileSystemFD, &rootDirectory, sizeof(rootDirectory));
+    if (e == -1) {
+        perror("could not write root directory");
+        return -1;
+    }
+    return 0;
 }
 
 struct Block {
@@ -145,9 +164,20 @@ int readDataRegion() {
 }
 
 int writeDataRegion() {
-    // TODO: write data region
-    perror("unimplemented");
-    return -1;
+    int e;
+    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
+    if (e == -1) {
+        perror("seek error");
+        return -1;
+    }
+
+    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
+    if (e == -1) {
+        perror("could not write data region");
+        return -1;
+    }
+
+    return 0;
 }
 
 void fs_visualise() {
@@ -155,7 +185,7 @@ void fs_visualise() {
     printf("VBR: ");
     printf("%u, %u, %u\n", volumeBootRecord.magic, volumeBootRecord.block_size, volumeBootRecord.max_entries);
 
-    printf("FAT Table:\n");
+    printf("FAT:\n");
     for (int i = 0; i < MAX_BLOCKS; i++) {
         printf("%#02X ", fatRegion.fat[i]);
     }
@@ -253,4 +283,9 @@ int mount_fs(char* store_name) {
     fs_visualise();
 
     return 0;
+}
+
+int sync_fs() {
+    perror("not implemented");
+    return -1;
 }

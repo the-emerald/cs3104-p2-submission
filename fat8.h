@@ -9,10 +9,10 @@
 #include <stdio.h>
 #include <stdint.h>
 
-#define MAGIC 0x594d4d45
+#define MAGIC 0x594d4d45        // Magic ID number
 #define BLOCK_SIZE (8 * 8)      // *8 to get bits
-#define MAX_ENTRIES 16
-#define MAX_BLOCKS 254
+#define MAX_ENTRIES 16          // Max number of entries in root directory
+#define MAX_BLOCKS 254          // Max number of blocks
 
 #define VBR_START 0
 #define FAT_REGION_START (3*32)
@@ -23,7 +23,7 @@
 
 int make_fs(char* store_name);
 int mount_fs(char* store_name);
-int sync_();
+int sync_fs();
 int umount_fs();
 
 int fs_create(char* name);
