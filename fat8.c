@@ -284,6 +284,35 @@ int mount_fs(char* store_name) {
 }
 
 int sync_fs() {
-    perror("not implemented");
-    return -1;
+    int e;
+
+    e = writeFAT();
+    if (e == -1) {
+        perror("could not sync fs");
+        return -1;
+    }
+
+    e = writeRootDirectory();
+    if (e == -1) {
+        perror("could not sync fs");
+        return -1;
+    }
+
+    return 0;
+}
+
+int umount_fs() {
+    int e;
+    e = sync_fs();
+    if (e == -1) {
+        return -1;
+    }
+
+    e = close(fileSystemFD);
+    if (e == -1) {
+        perror("could not close fs");
+        return -1;
+    }
+
+    return 0;
 }
