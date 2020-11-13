@@ -91,14 +91,24 @@ struct Entry {
 };
 
 struct RootDirectory {
-     struct Entry directory[MAX_FILDES];
+     struct Entry directory[MAX_ENTRIES];
 } rootDirectory;
 
 struct FilDes {
     struct Entry* entry;
     int mode;
-    int ptr;
+    off_t ptr;
 };
+
+int fildesUpdateSeek(struct FilDes *fd, off_t value) {
+    off_t n = fd->ptr + value;
+    if (n < 0 || n > fd->entry->size) {
+        perror("seek out of bounds");
+        return -1;
+    }
+    fd->ptr = n;
+    return 0;
+}
 
 struct RootDirectoryMetaData {
     struct FilDes fds[65535];   // For now u16 max number of fds
@@ -414,17 +424,54 @@ int fs_close(int fildes) {
 }
 
 int fs_read(int fildes, void *buf, size_t nbyte) {
+    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
+    if (fd.entry == NULL) {
+        perror("fd does not exist");
+        return -1;
+    }
+
     return 0;
 }
 
 int fs_write(int fildes, void *buf, size_t nbyte) {
+    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
+    if (fd.entry == NULL) {
+        perror("fd does not exist");
+        return -1;
+    }
+
     return 0;
 }
 
 int fs_lseek(int fildes, off_t offset) {
+    int e;
+
+    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
+    if (fd.entry == NULL) {
+        perror("fd does not exist");
+        return -1;
+    }
+
+    e = fildesUpdateSeek(&fd, offset);
+    if (e == -1) {
+        return -1;
+    }
+
     return 0;
 }
 
 int fs_filesize(char *name) {
-    return 0;
+    int sz = -1;
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
+            sz = rootDirectory.directory[i].size;
+        }
+    }
+
+    if (sz == -1) {
+        perror("file not found");
+        return -1;
+    }
+
+    return sz;
 }
