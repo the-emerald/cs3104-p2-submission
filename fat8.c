@@ -91,11 +91,16 @@ struct Entry {
 };
 
 struct RootDirectory {
-     struct Entry directory[MAX_ENTRIES];
+     struct Entry directory[MAX_FILDES];
 } rootDirectory;
 
+struct FileDes {
+    struct Entry* entry;
+    int mode;
+};
+
 struct RootDirectoryMetaData {
-    int fds[MAX_ENTRIES];   // Mapping of FDs -> rootDirectory.directory
+    struct FileDes fds[65535];   // For now u16 max number of fds
 } rootDirectoryMetaData;
 
 // Reads Root directory from FD into the global
@@ -266,9 +271,10 @@ int mount_fs(char* store_name) {
         return -1;
     }
 
-    // Set up FD cache
-    for (int i = 0; i < MAX_ENTRIES; i++) {
-        rootDirectoryMetaData.fds[i] = -1;
+    // Set up FDs
+    for (int i = 0; i < MAX_FILDES; i++) {
+        rootDirectoryMetaData.fds[i].entry = NULL;
+        rootDirectoryMetaData.fds[i].mode = -1;
     }
 
     mounted = true;
@@ -308,8 +314,9 @@ int umount_fs() {
     }
 
     // Teardown up FD cache
-    for (int i = 0; i < MAX_ENTRIES; i++) {
-        rootDirectoryMetaData.fds[i] = -1; // TODO: use fs_close() instead?
+    for (int i = 0; i < MAX_FILDES; i++) {
+        rootDirectoryMetaData.fds[i].entry = NULL;
+        rootDirectoryMetaData.fds[i].mode = -1;
     }
 
     mounted = false;
@@ -336,19 +343,23 @@ int fs_create(char *name) {
     // Copy file name to root directory
     strcpy(&rootDirectory.directory->fileName[nextFree], name);
 
+    // Now "open" the file we just made
     int fd = -1;
 
     // Find first available fd
     for (int i = 0; i < MAX_ENTRIES; i++) {
-        if (rootDirectoryMetaData.fds[i] == -1) {
-            rootDirectoryMetaData.fds[i] = nextFree;
+        if (rootDirectoryMetaData.fds[i].entry == NULL) {
+            // Set up FD
+            rootDirectoryMetaData.fds[i].entry = &rootDirectory.directory[nextFree];
+            rootDirectoryMetaData.fds[i].mode = 1;
             fd = i;
             break;
         }
     }
+
     if (fd == -1) {
-        // Somehow we have more FDs than root directory entries. Impossible...
-        perror("could not create fd (this should never happen)");
+        // This really shouldn't happen.
+        perror("out of fd slots");
         return -1;
     }
 

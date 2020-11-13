@@ -7,7 +7,7 @@
 
 int main() {
     int e;
-    printf("Test 2: Make, Mount, Write, Read FS\n");
+    printf("Test 2: Create file, write, read\n");
     e = make_fs("test2.f8");
     if (e == -1) {
         perror("could not make fs");
@@ -22,12 +22,13 @@ int main() {
 
     printf("- Mounted FS\n");
 
+    // Create file
     char* name = "qwerty";
-    e = fs_create(name);
-    if (e == -1) {
+    int fd = fs_create(name);
+    if (fd == -1) {
         return -1;
     }
-    printf("- Created empty file 'qwerty'\n");
+    printf("- Created empty file 'qwerty' with FD %u\n", e);
 
     e = umount_fs();
     if (e == -1) {

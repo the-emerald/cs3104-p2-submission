@@ -14,6 +14,7 @@
 #define MAX_ENTRIES 16          // Max number of entries in root directory
 #define MAX_BLOCKS 254          // Max number of blocks
 #define TOTAL_BLOCKS 256        // Max number of blocks, including the unaddressable 0x00 and 0xFF.
+#define MAX_FILDES 65535
 
 #define VBR_START 0
 #define FAT_REGION_START (3*32)
