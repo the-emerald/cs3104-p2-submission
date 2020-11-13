@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <stdbool.h>
+#include <memory.h>
 
 // typedef
 struct VolumeBootRecord;
@@ -21,6 +22,7 @@ struct DataRegion;
 
 // The fd of the underlying file system
 int fileSystemFD = -1;
+bool mounted = false;
 
 struct VolumeBootRecord {
     uint32_t magic;
@@ -83,14 +85,18 @@ int writeFAT() {
 }
 
 struct Entry {
-    char fileName[32];
-    uint16_t index;
-    uint16_t size;
+    char fileName[32];  // 32 bytes
+    uint16_t index;     // 2 bytes
+    uint16_t size;      // 2 bytes
 };
 
 struct RootDirectory {
      struct Entry directory[MAX_ENTRIES];
 } rootDirectory;
+
+struct RootDirectoryMetaData {
+    int fds[MAX_ENTRIES];   // Mapping of FDs -> rootDirectory.directory
+} rootDirectoryMetaData;
 
 // Reads Root directory from FD into the global
 int readRootDirectory() {
@@ -137,48 +143,30 @@ int readBlock(int block, struct Block *buf) {
 }
 
 int writeBlock(int block, char *buf) {
-    // TODO: write block
-    perror("unimplemented");
-    return -1;
+    int e;
+    if (!mounted) {
+        perror("not mounted");
+        return -1;
+    }
+    if (block < 0 || block >= MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
+        perror("index out of bounds");
+        return -1;
+    }
+
+    e = lseek(fileSystemFD, DATA_REGION_START + (block * BLOCK_SIZE), SEEK_SET);
+    if (e == -1) {
+        perror("could not seek to block");
+        return -1;
+    }
+
+    e = write(fileSystemFD, buf, BLOCK_SIZE);
+    if (e == -1) {
+        perror("could not write to fs");
+        return -1;
+    }
+
+    return 0;
 }
-
-//struct DataRegion {
-//    struct Block data[TOTAL_BLOCKS];
-//} dataRegion;
-
-//int readDataRegion() {
-//    int e;
-//    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
-//    if (e == -1) {
-//        perror("seek error");
-//        return -1;
-//    }
-//
-//    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
-//    if (e == -1) {
-//        perror("could not read data region");
-//        return -1;
-//    }
-//
-//    return 0;
-//}
-
-//int writeDataRegion() {
-//    int e;
-//    e = lseek(fileSystemFD, DATA_REGION_START, SEEK_SET);
-//    if (e == -1) {
-//        perror("seek error");
-//        return -1;
-//    }
-//
-//    e = read(fileSystemFD, &dataRegion, sizeof(dataRegion));
-//    if (e == -1) {
-//        perror("could not write data region");
-//        return -1;
-//    }
-//
-//    return 0;
-//}
 
 void fs_visualise() {
     printf("FD: %u\n", fileSystemFD);
@@ -278,7 +266,12 @@ int mount_fs(char* store_name) {
         return -1;
     }
 
-//    fs_visualise();
+    // Set up FD cache
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        rootDirectoryMetaData.fds[i] = -1;
+    }
+
+    mounted = true;
 
     return 0;
 }
@@ -314,5 +307,78 @@ int umount_fs() {
         return -1;
     }
 
+    // Teardown up FD cache
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        rootDirectoryMetaData.fds[i] = -1; // TODO: use fs_close() instead?
+    }
+
+    mounted = false;
+
+    return 0;
+}
+
+int fs_create(char *name) {
+    // TODO: Find if name already exists
+
+    // Find available entry in root directory
+    int nextFree = -1;
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (strcmp(&rootDirectory.directory->fileName[i], "") == 0) {
+            nextFree = i;
+            break;
+        }
+    }
+    if (nextFree == -1) {
+        perror("no more root directory space available");
+        return -1;
+    }
+
+    // Copy file name to root directory
+    strcpy(&rootDirectory.directory->fileName[nextFree], name);
+
+    int fd = -1;
+
+    // Find first available fd
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (rootDirectoryMetaData.fds[i] == -1) {
+            rootDirectoryMetaData.fds[i] = nextFree;
+            fd = i;
+            break;
+        }
+    }
+    if (fd == -1) {
+        // Somehow we have more FDs than root directory entries. Impossible...
+        perror("could not create fd (this should never happen)");
+        return -1;
+    }
+
+    return fd;
+}
+
+int fs_delete(char *name) {
+    return 0;
+}
+
+int fs_open(char *name, int mode) {
+    return 0;
+}
+
+int fs_close(int fildes) {
+    return 0;
+}
+
+int fs_read(int fildes, void *buf, size_t nbyte) {
+    return 0;
+}
+
+int fs_write(int fildes, void *buf, size_t nbyte) {
+    return 0;
+}
+
+int fs_lseek(int fildes, off_t offset) {
+    return 0;
+}
+
+int fs_filesize(char *name) {
     return 0;
 }

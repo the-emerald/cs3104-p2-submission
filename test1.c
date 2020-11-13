@@ -20,13 +20,13 @@ int main() {
         perror("could not mount fs");
     }
 
-    printf("- Mounted FS at test1.f8\n");
+    printf("- Mounted FS\n");
 
     e = umount_fs();
     if (e == -1) {
         perror("could not umount fs");
     }
 
-    printf("- Unmounted FS at test1.f8\n");
+    printf("- Unmounted FS\n");
 
 }

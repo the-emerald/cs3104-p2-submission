@@ -20,13 +20,20 @@ int main() {
         perror("could not mount fs");
     }
 
-    printf("- Mounted FS at test2.f8\n");
+    printf("- Mounted FS\n");
+
+    char* name = "qwerty";
+    e = fs_create(name);
+    if (e == -1) {
+        return -1;
+    }
+    printf("- Created empty file 'qwerty'\n");
 
     e = umount_fs();
     if (e == -1) {
         perror("could not umount fs");
     }
 
-    printf("- Unmounted FS at test2.f8\n");
+    printf("- Unmounted FS\n");
 
 }
