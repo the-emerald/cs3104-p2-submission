@@ -278,7 +278,7 @@ int mount_fs(char* store_name) {
         return -1;
     }
 
-    fs_visualise();
+//    fs_visualise();
 
     return 0;
 }
