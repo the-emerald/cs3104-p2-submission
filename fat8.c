@@ -94,13 +94,14 @@ struct RootDirectory {
      struct Entry directory[MAX_FILDES];
 } rootDirectory;
 
-struct FileDes {
+struct FilDes {
     struct Entry* entry;
     int mode;
+    int ptr;
 };
 
 struct RootDirectoryMetaData {
-    struct FileDes fds[65535];   // For now u16 max number of fds
+    struct FilDes fds[65535];   // For now u16 max number of fds
 } rootDirectoryMetaData;
 
 // Reads Root directory from FD into the global
@@ -141,10 +142,30 @@ struct Block {
     unsigned char blk[BLOCK_SIZE];
 };
 
-int readBlock(int block, struct Block *buf) {
-    // TODO: read block
-    perror("unimplemented");
-    return -1;
+int readBlock(int block, char *buf) {
+    int e;
+    if (!mounted) {
+        perror("not mounted");
+        return -1;
+    }
+    if (block < 0 || block >= MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
+        perror("index out of bounds");
+        return -1;
+    }
+
+    e = lseek(fileSystemFD, DATA_REGION_START + (block * BLOCK_SIZE), SEEK_SET);
+    if (e == -1) {
+        perror("could not seek to block");
+        return -1;
+    }
+
+    e = read(fileSystemFD, buf, BLOCK_SIZE);
+    if (e == -1) {
+        perror("could not write to fs");
+        return -1;
+    }
+
+    return 0;
 }
 
 int writeBlock(int block, char *buf) {
@@ -275,6 +296,7 @@ int mount_fs(char* store_name) {
     for (int i = 0; i < MAX_FILDES; i++) {
         rootDirectoryMetaData.fds[i].entry = NULL;
         rootDirectoryMetaData.fds[i].mode = -1;
+        rootDirectoryMetaData.fds[i].ptr = 0;
     }
 
     mounted = true;
@@ -317,6 +339,7 @@ int umount_fs() {
     for (int i = 0; i < MAX_FILDES; i++) {
         rootDirectoryMetaData.fds[i].entry = NULL;
         rootDirectoryMetaData.fds[i].mode = -1;
+        rootDirectoryMetaData.fds[i].ptr = 0;
     }
 
     mounted = false;
@@ -341,7 +364,7 @@ int fs_create(char *name) {
     }
 
     // Copy file name to root directory
-    strcpy(&rootDirectory.directory->fileName[nextFree], name);
+    strcpy(rootDirectory.directory[nextFree].fileName, name);
 
     // Now "open" the file we just made
     int fd = -1;
@@ -375,6 +398,18 @@ int fs_open(char *name, int mode) {
 }
 
 int fs_close(int fildes) {
+    // Check if FD exists
+    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
+    if (fd.entry == NULL) {
+        perror("fd does not exist");
+        return -1;
+    }
+
+    // Close the FD
+    fd.entry = NULL;
+    fd.mode = -1;
+    fd.ptr = 0;
+
     return 0;
 }
 

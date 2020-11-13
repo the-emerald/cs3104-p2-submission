@@ -30,6 +30,12 @@ int main() {
     }
     printf("- Created empty file 'qwerty' with FD %u\n", e);
 
+    e = fs_close(fd);
+    if (e == -1) {
+        return -1;
+    }
+    printf("- Created file 'qwerty' with FD %u\n", e);
+
     e = umount_fs();
     if (e == -1) {
         perror("could not umount fs");
