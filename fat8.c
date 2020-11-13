@@ -50,6 +50,27 @@ struct FATRegion {
     uint8_t fat[MAX_BLOCKS];
 } fatRegion;
 
+int findNextFreeBlock() {
+    for (int i = 0; i < MAX_BLOCKS; i++) {
+        if (fatRegion.fat[i] == 0x00) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int findNextFreeBlockExclude(int block) {
+    for (int i = 0; i < MAX_BLOCKS; i++) {
+        if (i == block) {
+            continue;
+        }
+        if (fatRegion.fat[i] == 0x00) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // Reads FAT from FD into the global
 int readFAT() {
     int e;
@@ -211,7 +232,7 @@ void fs_visualise() {
 
     printf("FAT:\n");
     for (int i = 0; i < MAX_BLOCKS; i++) {
-        printf("%#02X ", fatRegion.fat[i]);
+        printf("%02X ", fatRegion.fat[i]);
     }
     printf("\n");
 
@@ -227,7 +248,7 @@ void fs_visualise() {
         for (int j = 0; j < BLOCK_SIZE; j++) {
             unsigned char value;
             read(fileSystemFD, &value, 1);
-            printf("%X", value);
+            printf("%02X", value);
         }
         printf(" ");
     }
@@ -433,13 +454,70 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     return 0;
 }
 
+size_t blocksRequired(size_t nbyte) {
+    return (nbyte + BLOCK_SIZE - 1) / BLOCK_SIZE;
+}
+
 int fs_write(int fildes, void *buf, size_t nbyte) {
     struct FilDes fd = rootDirectoryMetaData.fds[fildes];
     if (fd.entry == NULL) {
         perror("fd does not exist");
         return -1;
     }
+    // Calculate number of blocks needed
+    size_t blocks = blocksRequired(nbyte);
 
+    // find a next available block to start things up
+    int nextFreeBlock = findNextFreeBlock();
+    if (nextFreeBlock == -1) {
+        perror("out of space");
+        return -1;
+    }
+
+    // update root directory index
+    fd.entry->index = nextFreeBlock;
+
+    // set up buffer
+    char blockBuffer[BLOCK_SIZE];
+    int pos = 0;
+    size_t remaining = nbyte;
+
+    // for each block:
+    for (size_t i = 0; i < blocks; i++) {
+        // reset buffer
+        memset(blockBuffer, 0, BLOCK_SIZE);
+
+        // copy a block into buffer
+        if (remaining < BLOCK_SIZE) {
+            // less than 8 bytes remaining, can't copy 8 whole bytes
+            memcpy(blockBuffer, buf + pos, remaining);
+        }
+        else {
+            // enough bytes to fill up the buffer
+            memcpy(blockBuffer, buf + pos, BLOCK_SIZE);
+        }
+
+        // advance position, reduce remaining bytes
+        pos += BLOCK_SIZE;
+        remaining -= BLOCK_SIZE;
+
+        // write to block
+        writeBlock(nextFreeBlock, (char *) blockBuffer);
+
+        // find next block
+        int previousBlock = nextFreeBlock;
+        nextFreeBlock = findNextFreeBlockExclude(previousBlock);
+        if (i == blocks - 1) {
+            // if last block: update FAT 0xFF
+            fatRegion.fat[previousBlock] = 0xFF;
+        }
+        else {
+            // otherwise: update normally
+            fatRegion.fat[previousBlock] = nextFreeBlock;
+        }
+    }
+
+    // TODO: update file size
     return 0;
 }
 

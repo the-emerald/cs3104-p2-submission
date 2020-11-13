@@ -3,6 +3,7 @@
 //
 
 #include <stdio.h>
+#include <memory.h>
 #include "fat8.h"
 
 int main() {
@@ -30,11 +31,21 @@ int main() {
     }
     printf("- Created empty file 'qwerty' with FD %u\n", e);
 
+    // Write
+    char* content = "the quick brown fox jumped over the lazy dog";
+    e = fs_write(fd, content, strlen(content));
+    if (e == -1) {
+        return -1;
+    }
+
+//    fs_visualise();
+    printf("- Written text to %u\n", e);
+
     e = fs_close(fd);
     if (e == -1) {
         return -1;
     }
-    printf("- Created file 'qwerty' with FD %u\n", e);
+    printf("- Closed file %u\n", e);
 
     e = umount_fs();
     if (e == -1) {
