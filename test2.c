@@ -53,10 +53,10 @@ int main() {
     if (e == -1) {
         return -1;
     }
+    printf("- Read from %u\n", e);
 
     printf("IN:  %s\n", content);
     printf("OUT: %s\n", contentCmp);
-
 
     e = fs_close(fd);
     if (e == -1) {

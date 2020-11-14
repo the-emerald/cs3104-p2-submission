@@ -469,7 +469,6 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     int seeker = 0;
 
     while (true) {
-        printf("seeker %u\n", seeker);
         if (fd->ptr - seeker < BLOCK_SIZE) {
             break;
         }
@@ -478,7 +477,6 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         currentBlock = getFATValue(currentBlock);
         seeker += BLOCK_SIZE;
     }
-    printf("!seeker %u\n", seeker);
     size_t blocks = blocksRequired(nbyte);
 
     // set up tracking pointers
@@ -486,9 +484,6 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     size_t remaining = nbyte;
 
     size_t offset = fd->ptr - seeker;
-
-    printf("ptr %zu\n", fd->ptr);
-    printf("%zu\n", offset);
 
     // buffer
     char blockBuffer[BLOCK_SIZE];
@@ -498,7 +493,8 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         readBlock(currentBlock, blockBuffer);
 
         if (remaining < BLOCK_SIZE) {
-            printf("a");
+//            printf("a");
+
             // <8 bytes remaining, can't copy all bytes
             memcpy(buf + pos, blockBuffer, remaining);
 
@@ -506,7 +502,7 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
             diff = (BLOCK_SIZE - remaining);
         }
         else if (i == 0 && offset < BLOCK_SIZE) {
-            printf("b");
+//            printf("b");
 
             // starting block may not be aligned, copy with offset into buffer
             memcpy(buf + pos, blockBuffer + offset, BLOCK_SIZE - offset);
@@ -515,7 +511,8 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
             diff = (BLOCK_SIZE - offset);
         }
         else {
-            printf("c");
+//            printf("c");
+
             // enough bytes
             memcpy(buf + pos, blockBuffer, BLOCK_SIZE);
 
@@ -526,7 +523,7 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         pos += diff;
         remaining -= diff;
 
-        printf("%u: %s\n", currentBlock, blockBuffer);
+//        printf("%u: %s\n", currentBlock, blockBuffer);
 
         currentBlock = getFATValue(currentBlock);
     }
@@ -617,7 +614,8 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
 
         if (remaining < BLOCK_SIZE) {
-            printf("a");
+//            printf("a");
+
             // <8 bytes remaining, can't copy all bytes
             memcpy(blockBuffer, buf + pos, remaining);
 
@@ -625,7 +623,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             diff = remaining;
         }
         else if (i == 0 && offset < BLOCK_SIZE) {
-            printf("b");
+//            printf("b");
 
             // starting block may not be aligned, copy with offset into buffer
             memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
@@ -634,7 +632,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             diff = (BLOCK_SIZE - offset);
         }
         else {
-            printf("c");
+//            printf("c");
 
             // enough bytes
             memcpy(blockBuffer, buf + pos, BLOCK_SIZE);
@@ -651,7 +649,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             sizeDifference += diff;
         }
 
-        printf("%u, %zu: %s\n", currentBlock, diff, blockBuffer);
+//        printf("%u, %zu: %s\n", currentBlock, diff, blockBuffer);
 
         writeBlock(currentBlock, blockBuffer);
 
@@ -674,8 +672,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
     // Update file size
     fd->entry->size += sizeDifference;
 
-    printf("%ld\n", fd->ptr);
-
     return 0;
 
 }
@@ -688,8 +684,6 @@ int fs_lseek(int fildes, off_t offset) {
         perror("fd does not exist");
         return -1;
     }
-
-    printf("%ld\n", fd->ptr);
 
     e = fildesUpdateSeek(fd, offset);
     if (e == -1) {
