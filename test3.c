@@ -106,6 +106,21 @@ int main() {
     }
     printf("- Closed file %u\n", e);
 
+    fs_visualise();
+
+    // Check sizes
+    e = fs_filesize(name);
+    if (e == -1) {
+        return -1;
+    }
+    printf("- File size of 'one' is %u\n", e);
+
+    e = fs_filesize(name2);
+    if (e == -1) {
+        return -1;
+    }
+    printf("- File size of 'two' is %u\n", e);
+
     e = umount_fs();
     if (e == -1) {
         perror("could not umount fs");

@@ -646,8 +646,10 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         remaining -= diff;
 
         if (countSize) {
-            sizeDifference += diff;
+            sizeDifference += BLOCK_SIZE;
         }
+
+        printf("%d\n", sizeDifference);
 
 //        printf("%u, %zu: %s\n", currentBlock, diff, blockBuffer);
 
