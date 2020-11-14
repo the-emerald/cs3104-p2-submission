@@ -444,6 +444,11 @@ int fs_close(int fildes) {
     return 0;
 }
 
+size_t blocksRequired(size_t nbyte) {
+    return (nbyte + BLOCK_SIZE - 1) / BLOCK_SIZE;
+}
+
+
 int fs_read(int fildes, void *buf, size_t nbyte) {
     struct FilDes fd = rootDirectoryMetaData.fds[fildes];
     if (fd.entry == NULL) {
@@ -451,12 +456,31 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         return -1;
     }
 
+    // seek to block
+    int previousBlock = FREE_SPACE;
+    int currentBlock = fd.entry->index;
+    int seeker = 0;
+
+    while (true) {
+        if (currentBlock == FREE_SPACE) {
+            break;
+        }
+        // advance
+        previousBlock = currentBlock;
+        currentBlock = fatRegion.fat[currentBlock];
+        seeker += BLOCK_SIZE;
+
+        if (fd.ptr - seeker < BLOCK_SIZE) {
+            break;
+        }
+    }
+
+    size_t blocks = blocksRequired(nbyte);
+
+
     return 0;
 }
 
-size_t blocksRequired(size_t nbyte) {
-    return (nbyte + BLOCK_SIZE - 1) / BLOCK_SIZE;
-}
 
 int fs_write(int fildes, void *buf, size_t nbyte) {
     struct FilDes fd = rootDirectoryMetaData.fds[fildes];
@@ -549,7 +573,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             remaining -= BLOCK_SIZE;
         }
 
-//        printf("%u: %s\n", currentBlock, blockBuffer);
+        printf("%u: %s\n", currentBlock, blockBuffer);
 
         writeBlock(currentBlock, blockBuffer);
 

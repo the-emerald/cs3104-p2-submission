@@ -24,7 +24,7 @@ int main() {
     printf("- Mounted FS\n");
 
     // Create file
-    char* name = "qwerty";
+    char name[] = "ZZZ";
     int fd = fs_create(name);
     if (fd == -1) {
         return -1;
@@ -32,13 +32,15 @@ int main() {
     printf("- Created empty file 'qwerty' with FD %u\n", e);
 
     // Write
-    char* content = "the quick brown fox jumped over the lazy dog";
-    e = fs_write(fd, content, strlen(content));
+    char content[] = "XX";
+    e = fs_write(fd, content, strlen(content) + 1);
     if (e == -1) {
         return -1;
     }
 
     printf("- Written text to %u\n", e);
+
+    fs_visualise();
 
     e = fs_close(fd);
     if (e == -1) {
