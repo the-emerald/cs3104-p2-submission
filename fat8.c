@@ -53,7 +53,7 @@ struct FATRegion {
 int findNextFreeBlock() {
     for (int i = 0; i < MAX_BLOCKS; i++) {
         if (fatRegion.fat[i] == 0x00) {
-            return i;
+            return i+1;
         }
     }
     return -1;
@@ -61,14 +61,22 @@ int findNextFreeBlock() {
 
 int findNextFreeBlockExclude(int block) {
     for (int i = 0; i < MAX_BLOCKS; i++) {
-        if (i == block) {
+        if (i == block-1) {
             continue;
         }
         if (fatRegion.fat[i] == 0x00) {
-            return i;
+            return i+1;
         }
     }
     return -1;
+}
+
+void setFATValue(uint8_t block, uint8_t value) {
+    fatRegion.fat[block - 1] = value;
+}
+
+uint8_t getFATValue(uint8_t block) {
+    return fatRegion.fat[block - 1];
 }
 
 // Reads FAT from FD into the global
@@ -467,7 +475,7 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         }
         // advance
         previousBlock = currentBlock;
-        currentBlock = fatRegion.fat[currentBlock];
+        currentBlock = getFATValue(currentBlock);
         seeker += BLOCK_SIZE;
 
         if (fd.ptr - seeker < BLOCK_SIZE) {
@@ -477,6 +485,13 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
 
     size_t blocks = blocksRequired(nbyte);
 
+    // set up tracking pointers
+    size_t pos = seeker;
+    size_t remaining = nbyte;
+
+    for (size_t i = 0; i < blocks; i++) {
+
+    }
 
     return 0;
 }
@@ -503,7 +518,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
         // Advance to next
         previousBlock = currentBlock;
-        currentBlock = fatRegion.fat[currentBlock];
+        currentBlock = getFATValue(currentBlock);
         seeker += BLOCK_SIZE;
 
         if (fd.ptr - seeker < BLOCK_SIZE) {
@@ -530,7 +545,8 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             perror("out of free space");
             return -1;
         }
-        fatRegion.fat[previousBlock] = currentBlock;
+//        fatRegion.fat[previousBlock] = currentBlock;
+        setFATValue(previousBlock, currentBlock);
     }
 
     // track how much more space we've used
@@ -557,7 +573,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             remaining = 0;
         }
         else if (i == 0 && offset < BLOCK_SIZE) {
-            // first block may not be aligned, copy with offset into buffer
+            // starting block may not be aligned, copy with offset into buffer
             memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
 
             // advance pointers
@@ -583,15 +599,16 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
         if (i == blocks - 1) {
             // if last block: 0xFF
-            fatRegion.fat[previousBlock] = END_SPACE;
+            setFATValue(previousBlock, END_SPACE);
         }
         else {
             // write as normal
-            fatRegion.fat[previousBlock] = currentBlock;
+            setFATValue(previousBlock, currentBlock);
         }
     }
 
-    // TODO: update file size
+    // Update file size
+
     return 0;
 }
 

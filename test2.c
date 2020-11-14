@@ -32,7 +32,7 @@ int main() {
     printf("- Created empty file 'qwerty' with FD %u\n", e);
 
     // Write
-    char content[] = "XX";
+    char content[] = "this sentence makes your breathe manually";
     e = fs_write(fd, content, strlen(content) + 1);
     if (e == -1) {
         return -1;
