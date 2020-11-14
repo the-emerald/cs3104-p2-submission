@@ -392,7 +392,7 @@ int fs_create(char *name) {
     // Find available entry in root directory
     int nextFree = -1;
     for (int i = 0; i < MAX_ENTRIES; i++) {
-        if (strcmp(&rootDirectory.directory->fileName[i], "") == 0) {
+        if (strcmp(rootDirectory.directory[i].fileName, "") == 0) {
             nextFree = i;
             break;
         }
@@ -665,8 +665,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             // write as normal
             setFATValue(previousBlock, currentBlock);
         }
-        // advance file pointer
-
     }
 
     // Update file size
