@@ -38,7 +38,7 @@ int main() {
         return -1;
     }
 
-//    fs_visualise();
+    fs_visualise();
     printf("- Written text to %u\n", e);
 
     e = fs_close(fd);

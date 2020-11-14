@@ -488,6 +488,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
     }
 
+
     // if this is a blank file we need to initialise
     if (currentBlock == FREE_SPACE) {
         currentBlock = findNextFreeBlock();
@@ -515,36 +516,36 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
     size_t offset = fd.ptr - seeker;
 
-    // first block may not be aligned
-    if (offset < BLOCK_SIZE) {
-        // copy contents of existing block
-        readBlock(currentBlock, blockBuffer);
-
-        // copy offset into buffer
-        memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
-
-        // update
-        pos += BLOCK_SIZE - offset;
-        remaining -= BLOCK_SIZE - offset;
-    }
-
     // for each block
-    for (size_t i = 1; i < blocks; i++) {
+    for (size_t i = 0; i < blocks; i++) {
+        printf("%u: %s\n", currentBlock, blockBuffer);
         // copy buffer
         readBlock(currentBlock, blockBuffer);
 
-        if (remaining < BLOCK_SIZE) {
+        if (i == 0 && offset < BLOCK_SIZE) {
+            // first block may not be aligned, copy with offset into buffer
+            memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
+
+            // advance pointers
+            pos += (BLOCK_SIZE - offset);
+            remaining -= (BLOCK_SIZE - offset);
+        }
+        else if (remaining < BLOCK_SIZE) {
             // <8 bytes remaining, can't copy all bytes
             memcpy(blockBuffer, buf + pos, remaining);
+
+            // advance pointers
+            pos += BLOCK_SIZE;
+            remaining -= BLOCK_SIZE;
         }
         else {
             // enough bytes
             memcpy(blockBuffer, buf + pos, BLOCK_SIZE);
-        }
 
-        // advance pointers
-        pos += BLOCK_SIZE;
-        remaining -= BLOCK_SIZE;
+            // advance pointers
+            pos += BLOCK_SIZE;
+            remaining -= BLOCK_SIZE;
+        }
 
         writeBlock(currentBlock, blockBuffer);
 
