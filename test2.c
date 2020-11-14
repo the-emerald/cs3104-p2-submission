@@ -24,15 +24,15 @@ int main() {
     printf("- Mounted FS\n");
 
     // Create file
-    char name[] = "ZZZ";
+    char name[] = "qbf";
     int fd = fs_create(name);
     if (fd == -1) {
         return -1;
     }
-    printf("- Created empty file 'qwerty' with FD %u\n", e);
+    printf("- Created empty file 'qbf' with FD %u\n", e);
 
     // Write
-    char content[] = "this sentence makes your breathe manually";
+    char content[] = "the quick brown fox jumped over the lazy dog";
     e = fs_write(fd, content, strlen(content) + 1);
     if (e == -1) {
         return -1;
@@ -40,7 +40,6 @@ int main() {
 
     printf("- Written text to %u\n", e);
 
-    fs_visualise();
 
     e = fs_close(fd);
     if (e == -1) {

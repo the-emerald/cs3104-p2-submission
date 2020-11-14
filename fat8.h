@@ -16,8 +16,8 @@
 #define TOTAL_BLOCKS 256        // Max number of blocks, including the unaddressable 0x00 and 0xFF.
 #define MAX_FILDES 65535
 
-#define FREE_SPACE 0x00
-#define END_SPACE 0xFF
+#define FREE_BLOCK 0x00
+#define END_BLOCK 0xFF
 
 #define VBR_START 0
 #define FAT_REGION_START (3*32)

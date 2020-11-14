@@ -465,12 +465,12 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     }
 
     // seek to block
-    int previousBlock = FREE_SPACE;
+    int previousBlock = FREE_BLOCK;
     int currentBlock = fd.entry->index;
     int seeker = 0;
 
     while (true) {
-        if (currentBlock == FREE_SPACE) {
+        if (currentBlock == FREE_BLOCK) {
             break;
         }
         // advance
@@ -503,16 +503,20 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         perror("fd does not exist");
         return -1;
     }
+    // size count
+    int sizeDifference = 0;
+    bool countSize = false;
+
     // Calculate number of blocks needed
     size_t blocks = blocksRequired(nbyte);
 
     // seek to the appropriate block
-    int previousBlock = FREE_SPACE;
+    int previousBlock = FREE_BLOCK;
     int currentBlock = fd.entry->index;
     int seeker = 0;
 
     while (true) {
-        if (currentBlock == FREE_SPACE) {
+        if (currentBlock == FREE_BLOCK) {
             // File is empty.
             break;
         }
@@ -529,28 +533,25 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
 
     // if this is a blank file we need to initialise
-    if (currentBlock == FREE_SPACE) {
+    if (currentBlock == FREE_BLOCK) {
         currentBlock = findNextFreeBlock();
         if (currentBlock == -1) {
             perror("out of free space");
             return -1;
         }
         fd.entry->index = currentBlock;
+        countSize = true;
     }
 
     // if this is end of file we need to extend
-    if (currentBlock == END_SPACE) {
+    if (currentBlock == END_BLOCK) {
         currentBlock = findNextFreeBlock();
         if (currentBlock == -1) {
             perror("out of free space");
             return -1;
         }
-//        fatRegion.fat[previousBlock] = currentBlock;
         setFATValue(previousBlock, currentBlock);
     }
-
-    // track how much more space we've used
-    uint16_t sizeDifference = 0;
 
     // set up buffer
     char blockBuffer[BLOCK_SIZE];
@@ -564,6 +565,16 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         // copy buffer
         readBlock(currentBlock, blockBuffer);
 
+        if (currentBlock == END_BLOCK) {
+            // if block is end, then count non-zeros
+            countSize = true;
+            for (size_t s = 0; s < BLOCK_SIZE; s++) {
+                if (blockBuffer[s] != 0) {
+                    sizeDifference -= 1;
+                }
+            }
+        }
+
         if (remaining < BLOCK_SIZE) {
             // <8 bytes remaining, can't copy all bytes
             memcpy(blockBuffer, buf + pos, remaining);
@@ -571,6 +582,10 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             // advance pointers
             pos += (BLOCK_SIZE - remaining);
             remaining = 0;
+
+            if (countSize) {
+                sizeDifference += (BLOCK_SIZE - remaining);
+            }
         }
         else if (i == 0 && offset < BLOCK_SIZE) {
             // starting block may not be aligned, copy with offset into buffer
@@ -579,6 +594,9 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             // advance pointers
             pos += (BLOCK_SIZE - offset);
             remaining -= (BLOCK_SIZE - offset);
+            if (countSize) {
+                sizeDifference += (BLOCK_SIZE - offset);
+            }
         }
         else {
             // enough bytes
@@ -587,6 +605,10 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             // advance pointers
             pos += BLOCK_SIZE;
             remaining -= BLOCK_SIZE;
+
+            if (countSize) {
+                sizeDifference += BLOCK_SIZE;
+            }
         }
 
         printf("%u: %s\n", currentBlock, blockBuffer);
@@ -599,16 +621,18 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
         if (i == blocks - 1) {
             // if last block: 0xFF
-            setFATValue(previousBlock, END_SPACE);
+            setFATValue(previousBlock, END_BLOCK);
         }
         else {
             // write as normal
             setFATValue(previousBlock, currentBlock);
         }
+        // advance file pointer
+        fd.ptr += BLOCK_SIZE;
     }
 
     // Update file size
-
+    fd.entry->size += sizeDifference;
     return 0;
 }
 
