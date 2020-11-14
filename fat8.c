@@ -458,39 +458,77 @@ size_t blocksRequired(size_t nbyte) {
 
 
 int fs_read(int fildes, void *buf, size_t nbyte) {
-    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
-    if (fd.entry == NULL) {
+    struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
+    if (fd->entry == NULL) {
         perror("fd does not exist");
         return -1;
     }
 
     // seek to block
-    int previousBlock = FREE_BLOCK;
-    int currentBlock = fd.entry->index;
+    int currentBlock = fd->entry->index;
     int seeker = 0;
 
     while (true) {
-        if (currentBlock == FREE_BLOCK) {
+        printf("seeker %u\n", seeker);
+        if (fd->ptr - seeker < BLOCK_SIZE) {
             break;
         }
+
         // advance
-        previousBlock = currentBlock;
         currentBlock = getFATValue(currentBlock);
         seeker += BLOCK_SIZE;
-
-        if (fd.ptr - seeker < BLOCK_SIZE) {
-            break;
-        }
     }
-
+    printf("!seeker %u\n", seeker);
     size_t blocks = blocksRequired(nbyte);
 
     // set up tracking pointers
-    size_t pos = seeker;
+    size_t pos = 0;
     size_t remaining = nbyte;
 
-    for (size_t i = 0; i < blocks; i++) {
+    size_t offset = fd->ptr - seeker;
 
+    printf("ptr %zu\n", fd->ptr);
+    printf("%zu\n", offset);
+
+    // buffer
+    char blockBuffer[BLOCK_SIZE];
+
+    for (size_t i = 0; i < blocks; i++) {
+        int diff = 0;
+        readBlock(currentBlock, blockBuffer);
+
+        if (remaining < BLOCK_SIZE) {
+            printf("a");
+            // <8 bytes remaining, can't copy all bytes
+            memcpy(buf + pos, blockBuffer, remaining);
+
+            // advance pointers
+            diff = (BLOCK_SIZE - remaining);
+        }
+        else if (i == 0 && offset < BLOCK_SIZE) {
+            printf("b");
+
+            // starting block may not be aligned, copy with offset into buffer
+            memcpy(buf + pos, blockBuffer + offset, BLOCK_SIZE - offset);
+
+            // advance pointers
+            diff = (BLOCK_SIZE - offset);
+        }
+        else {
+            printf("c");
+            // enough bytes
+            memcpy(buf + pos, blockBuffer, BLOCK_SIZE);
+
+            // advance pointers
+            diff = BLOCK_SIZE;
+
+        }
+        pos += diff;
+        remaining -= diff;
+
+        printf("%u: %s\n", currentBlock, blockBuffer);
+
+        currentBlock = getFATValue(currentBlock);
     }
 
     return 0;
@@ -498,8 +536,8 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
 
 
 int fs_write(int fildes, void *buf, size_t nbyte) {
-    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
-    if (fd.entry == NULL) {
+    struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
+    if (fd->entry == NULL) {
         perror("fd does not exist");
         return -1;
     }
@@ -512,7 +550,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
     // seek to the appropriate block
     int previousBlock = FREE_BLOCK;
-    int currentBlock = fd.entry->index;
+    int currentBlock = fd->entry->index;
     int seeker = 0;
 
     while (true) {
@@ -520,15 +558,16 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             // File is empty.
             break;
         }
+
+        if (fd->ptr - seeker < BLOCK_SIZE) {
+            // Right place to start!
+            break;
+        }
+
         // Advance to next
         previousBlock = currentBlock;
         currentBlock = getFATValue(currentBlock);
         seeker += BLOCK_SIZE;
-
-        if (fd.ptr - seeker < BLOCK_SIZE) {
-            // Right place to start!
-            break;
-        }
     }
 
 
@@ -539,7 +578,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             perror("out of free space");
             return -1;
         }
-        fd.entry->index = currentBlock;
+        fd->entry->index = currentBlock;
         countSize = true;
     }
 
@@ -558,10 +597,12 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
     size_t pos = 0;
     size_t remaining = nbyte;
 
-    size_t offset = fd.ptr - seeker;
+    size_t offset = fd->ptr - seeker;
 
     // for each block
     for (size_t i = 0; i < blocks; i++) {
+        size_t diff = 0;
+
         // copy buffer
         readBlock(currentBlock, blockBuffer);
 
@@ -576,42 +617,41 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
 
         if (remaining < BLOCK_SIZE) {
+            printf("a");
             // <8 bytes remaining, can't copy all bytes
             memcpy(blockBuffer, buf + pos, remaining);
 
             // advance pointers
-            pos += (BLOCK_SIZE - remaining);
-            remaining = 0;
-
-            if (countSize) {
-                sizeDifference += (BLOCK_SIZE - remaining);
-            }
+            diff = remaining;
         }
         else if (i == 0 && offset < BLOCK_SIZE) {
+            printf("b");
+
             // starting block may not be aligned, copy with offset into buffer
             memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
 
             // advance pointers
-            pos += (BLOCK_SIZE - offset);
-            remaining -= (BLOCK_SIZE - offset);
-            if (countSize) {
-                sizeDifference += (BLOCK_SIZE - offset);
-            }
+            diff = (BLOCK_SIZE - offset);
         }
         else {
+            printf("c");
+
             // enough bytes
             memcpy(blockBuffer, buf + pos, BLOCK_SIZE);
 
             // advance pointers
-            pos += BLOCK_SIZE;
-            remaining -= BLOCK_SIZE;
-
-            if (countSize) {
-                sizeDifference += BLOCK_SIZE;
-            }
+            diff = BLOCK_SIZE;
         }
 
-        printf("%u: %s\n", currentBlock, blockBuffer);
+        fd->ptr += diff;
+        pos += diff;
+        remaining -= diff;
+
+        if (countSize) {
+            sizeDifference += diff;
+        }
+
+        printf("%u, %zu: %s\n", currentBlock, diff, blockBuffer);
 
         writeBlock(currentBlock, blockBuffer);
 
@@ -628,24 +668,30 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             setFATValue(previousBlock, currentBlock);
         }
         // advance file pointer
-        fd.ptr += BLOCK_SIZE;
+
     }
 
     // Update file size
-    fd.entry->size += sizeDifference;
+    fd->entry->size += sizeDifference;
+
+    printf("%ld\n", fd->ptr);
+
     return 0;
+
 }
 
 int fs_lseek(int fildes, off_t offset) {
     int e;
 
-    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
-    if (fd.entry == NULL) {
+    struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
+    if (fd->entry == NULL) {
         perror("fd does not exist");
         return -1;
     }
 
-    e = fildesUpdateSeek(&fd, offset);
+    printf("%ld\n", fd->ptr);
+
+    e = fildesUpdateSeek(fd, offset);
     if (e == -1) {
         return -1;
     }

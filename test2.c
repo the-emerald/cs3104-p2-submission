@@ -33,12 +33,29 @@ int main() {
 
     // Write
     char content[] = "the quick brown fox jumped over the lazy dog";
+
     e = fs_write(fd, content, strlen(content) + 1);
     if (e == -1) {
         return -1;
     }
 
     printf("- Written text to %u\n", e);
+
+    e = fs_lseek(fd, -45);
+    if (e == -1) {
+        return -1;
+    }
+    printf("- Seeked to 0\n");
+
+    // Read
+    char contentCmp[45];
+    e = fs_read(fd, contentCmp, strlen(content) + 1);
+    if (e == -1) {
+        return -1;
+    }
+
+    printf("IN:  %s\n", content);
+    printf("OUT: %s\n", contentCmp);
 
 
     e = fs_close(fd);
