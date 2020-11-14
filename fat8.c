@@ -548,21 +548,21 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         // copy buffer
         readBlock(currentBlock, blockBuffer);
 
-        if (i == 0 && offset < BLOCK_SIZE) {
-            // first block may not be aligned, copy with offset into buffer
-            memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
-
-            // advance pointers
-            pos += (BLOCK_SIZE - offset);
-            remaining -= (BLOCK_SIZE - offset);
-        }
-        else if (remaining < BLOCK_SIZE) {
+        if (remaining < BLOCK_SIZE) {
             // <8 bytes remaining, can't copy all bytes
             memcpy(blockBuffer, buf + pos, remaining);
 
             // advance pointers
             pos += (BLOCK_SIZE - remaining);
             remaining = 0;
+        }
+        else if (i == 0 && offset < BLOCK_SIZE) {
+            // first block may not be aligned, copy with offset into buffer
+            memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
+
+            // advance pointers
+            pos += (BLOCK_SIZE - offset);
+            remaining -= (BLOCK_SIZE - offset);
         }
         else {
             // enough bytes
