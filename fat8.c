@@ -487,7 +487,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         // reset buffer
         memset(blockBuffer, 0, BLOCK_SIZE);
 
-        // copy a block into buffer
         if (remaining < BLOCK_SIZE) {
             // less than 8 bytes remaining, can't copy 8 whole bytes
             memcpy(blockBuffer, buf + pos, remaining);
@@ -502,7 +501,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         remaining -= BLOCK_SIZE;
 
         // write to block
-        writeBlock(nextFreeBlock, (char *) blockBuffer);
+        writeBlock(nextFreeBlock, blockBuffer);
 
         // find next block
         int previousBlock = nextFreeBlock;
