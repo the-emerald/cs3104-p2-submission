@@ -603,7 +603,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         // copy buffer
         readBlock(currentBlock, blockBuffer);
 
-        if (currentBlock == END_BLOCK) {
+        if (getFATValue(currentBlock) == FREE_BLOCK) {
             // if block is end, then count non-zeros
             countSize = true;
             for (size_t s = 0; s < BLOCK_SIZE; s++) {
@@ -648,8 +648,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         if (countSize) {
             sizeDifference += BLOCK_SIZE;
         }
-
-        printf("%d\n", sizeDifference);
 
 //        printf("%u, %zu: %s\n", currentBlock, diff, blockBuffer);
 
