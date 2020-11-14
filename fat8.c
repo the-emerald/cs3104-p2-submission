@@ -467,52 +467,98 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
     // Calculate number of blocks needed
     size_t blocks = blocksRequired(nbyte);
 
-    // find a next available block to start things up
-    int nextFreeBlock = findNextFreeBlock();
-    if (nextFreeBlock == -1) {
-        perror("out of space");
-        return -1;
+    // seek to the appropriate block
+    int previousBlock = FREE_SPACE;
+    int currentBlock = fd.entry->index;
+    int seeker = 0;
+
+    while (true) {
+        if (currentBlock == FREE_SPACE) {
+            // File is empty.
+            break;
+        }
+        // Advance to next
+        previousBlock = currentBlock;
+        currentBlock = fatRegion.fat[currentBlock];
+        seeker += BLOCK_SIZE;
+
+        if (fd.ptr - seeker < BLOCK_SIZE) {
+            // Right place to start!
+            break;
+        }
     }
 
-    // update root directory index
-    fd.entry->index = nextFreeBlock;
+    // if this is a blank file we need to initialise
+    if (currentBlock == FREE_SPACE) {
+        currentBlock = findNextFreeBlock();
+        if (currentBlock == -1) {
+            perror("out of free space");
+            return -1;
+        }
+        fd.entry->index = currentBlock;
+    }
+
+    // if this is end of file we need to extend
+    if (currentBlock == END_SPACE) {
+        currentBlock = findNextFreeBlock();
+        if (currentBlock == -1) {
+            perror("out of free space");
+            return -1;
+        }
+        fatRegion.fat[previousBlock] = currentBlock;
+    }
 
     // set up buffer
     char blockBuffer[BLOCK_SIZE];
-    int pos = 0;
+    size_t pos = 0;
     size_t remaining = nbyte;
 
-    // for each block:
-    for (size_t i = 0; i < blocks; i++) {
-        // reset buffer
-        memset(blockBuffer, 0, BLOCK_SIZE);
+    size_t offset = fd.ptr - seeker;
+
+    // first block may not be aligned
+    if (offset < BLOCK_SIZE) {
+        // copy contents of existing block
+        readBlock(currentBlock, blockBuffer);
+
+        // copy offset into buffer
+        memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
+
+        // update
+        pos += BLOCK_SIZE - offset;
+        remaining -= BLOCK_SIZE - offset;
+    }
+
+    // for each block
+    for (size_t i = 1; i < blocks; i++) {
+        // copy buffer
+        readBlock(currentBlock, blockBuffer);
 
         if (remaining < BLOCK_SIZE) {
-            // less than 8 bytes remaining, can't copy 8 whole bytes
+            // <8 bytes remaining, can't copy all bytes
             memcpy(blockBuffer, buf + pos, remaining);
         }
         else {
-            // enough bytes to fill up the buffer
+            // enough bytes
             memcpy(blockBuffer, buf + pos, BLOCK_SIZE);
         }
 
-        // advance position, reduce remaining bytes
+        // advance pointers
         pos += BLOCK_SIZE;
         remaining -= BLOCK_SIZE;
 
-        // write to block
-        writeBlock(nextFreeBlock, blockBuffer);
+        writeBlock(currentBlock, blockBuffer);
 
-        // find next block
-        int previousBlock = nextFreeBlock;
-        nextFreeBlock = findNextFreeBlockExclude(previousBlock);
+        // find next free block
+        previousBlock = currentBlock;
+        currentBlock = findNextFreeBlockExclude(previousBlock);
+
         if (i == blocks - 1) {
-            // if last block: update FAT 0xFF
-            fatRegion.fat[previousBlock] = 0xFF;
+            // if last block: 0xFF
+            fatRegion.fat[previousBlock] = END_SPACE;
         }
         else {
-            // otherwise: update normally
-            fatRegion.fat[previousBlock] = nextFreeBlock;
+            // write as normal
+            fatRegion.fat[previousBlock] = currentBlock;
         }
     }
 
