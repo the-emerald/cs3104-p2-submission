@@ -509,6 +509,9 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         fatRegion.fat[previousBlock] = currentBlock;
     }
 
+    // track how much more space we've used
+    uint16_t sizeDifference = 0;
+
     // set up buffer
     char blockBuffer[BLOCK_SIZE];
     size_t pos = 0;
@@ -518,7 +521,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
     // for each block
     for (size_t i = 0; i < blocks; i++) {
-        printf("%u: %s\n", currentBlock, blockBuffer);
         // copy buffer
         readBlock(currentBlock, blockBuffer);
 
@@ -535,8 +537,8 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             memcpy(blockBuffer, buf + pos, remaining);
 
             // advance pointers
-            pos += BLOCK_SIZE;
-            remaining -= BLOCK_SIZE;
+            pos += (BLOCK_SIZE - remaining);
+            remaining = 0;
         }
         else {
             // enough bytes
@@ -546,6 +548,8 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             pos += BLOCK_SIZE;
             remaining -= BLOCK_SIZE;
         }
+
+//        printf("%u: %s\n", currentBlock, blockBuffer);
 
         writeBlock(currentBlock, blockBuffer);
 
