@@ -433,21 +433,57 @@ int fs_delete(char *name) {
 }
 
 int fs_open(char *name, int mode) {
-    return 0;
+    if (mode != 0 && mode != 1) {
+        perror("invalid mode");
+        return -1;
+    }
+
+    // Check if name exists
+    struct Entry *entry = NULL;
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
+            entry = &rootDirectory.directory[i];
+        }
+    }
+    if (entry == NULL) {
+        perror("file not found");
+        return -1;
+    }
+
+    // Find open FD
+    int fd = -1;
+    // Find first available fd
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (rootDirectoryMetaData.fds[i].entry == NULL) {
+            // Set up FD
+            rootDirectoryMetaData.fds[i].entry = entry;
+            rootDirectoryMetaData.fds[i].mode = mode;
+            fd = i;
+            break;
+        }
+    }
+
+    if (fd == -1) {
+        // This really shouldn't happen.
+        perror("out of fd slots");
+        return -1;
+    }
+
+    return fd;
 }
 
 int fs_close(int fildes) {
     // Check if FD exists
-    struct FilDes fd = rootDirectoryMetaData.fds[fildes];
-    if (fd.entry == NULL) {
+    struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
+    if (fd->entry == NULL) {
         perror("fd does not exist");
         return -1;
     }
 
     // Close the FD
-    fd.entry = NULL;
-    fd.mode = -1;
-    fd.ptr = 0;
+    fd->entry = NULL;
+    fd->mode = -1;
+    fd->ptr = 0;
 
     return 0;
 }
@@ -654,8 +690,14 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         writeBlock(currentBlock, blockBuffer);
 
         // find next free block
-        previousBlock = currentBlock;
-        currentBlock = findNextFreeBlockExclude(previousBlock);
+        if (getFATValue(currentBlock) == FREE_BLOCK || getFATValue(currentBlock) == END_BLOCK) {
+            previousBlock = currentBlock;
+            currentBlock = findNextFreeBlockExclude(previousBlock);
+        }
+        else {
+            previousBlock = currentBlock;
+            currentBlock = getFATValue(currentBlock);
+        }
 
         if (i == blocks - 1) {
             // if last block: 0xFF
@@ -682,6 +724,8 @@ int fs_lseek(int fildes, off_t offset) {
         perror("fd does not exist");
         return -1;
     }
+
+//    printf("> %ld :%ldu\n", fd->ptr, offset);
 
     e = fildesUpdateSeek(fd, offset);
     if (e == -1) {

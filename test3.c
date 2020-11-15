@@ -106,7 +106,7 @@ int main() {
     }
     printf("- Closed file %u\n", e);
 
-    fs_visualise();
+//    fs_visualise();
 
     // Check sizes
     e = fs_filesize(name);
