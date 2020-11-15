@@ -49,7 +49,7 @@ int main() {
     if (e == -1) {
         return -1;
     }
-    printf("- Seeked %u to -4\n", fd);
+    printf("- Seeked %u to 4\n", fd);
 
     printf("- Written text to %u\n", fd);
 

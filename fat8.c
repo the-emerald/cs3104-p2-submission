@@ -388,7 +388,11 @@ int umount_fs() {
 
 int fs_create(char *name) {
     int e;
-    // TODO: Find if name already exists
+    if (strlen(name) + 1 > 32) {
+        perror("file name exceeds length limit");
+        return -1;
+    }
+
     for (int i = 0; i < MAX_ENTRIES; i++) {
         if (strcmp(rootDirectory.directory[i].fileName, name) == 0) {
             // if names match
@@ -441,6 +445,7 @@ int fs_create(char *name) {
 }
 
 int fs_delete(char *name) {
+    int e;
     // Find the file
     struct Entry *entry = NULL;
     for (int i = 0; i < MAX_ENTRIES; i++) {
@@ -467,10 +472,15 @@ int fs_delete(char *name) {
     memset(blank, 0, BLOCK_SIZE);
 
     int block = entry->index;
-    int tempBlock = entry->index;
+    int tempBlock;
 
     do {
-        writeBlock(block, blank);
+        e = writeBlock(block, blank);
+        if (e == -1) {
+            perror("could not write to block");
+            return -1;
+        }
+        
         tempBlock = block;
         block = getFATValue(block);
         setFATValue(tempBlock, FREE_BLOCK);
@@ -545,8 +555,8 @@ size_t blocksRequired(size_t nbyte) {
     return (nbyte + BLOCK_SIZE - 1) / BLOCK_SIZE;
 }
 
-
 int fs_read(int fildes, void *buf, size_t nbyte) {
+    int e;
     struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
     if (fd->entry == NULL) {
         perror("fd does not exist");
@@ -578,12 +588,15 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     char blockBuffer[BLOCK_SIZE];
 
     for (size_t i = 0; i < blocks; i++) {
-        int diff = 0;
-        readBlock(currentBlock, blockBuffer);
+        int diff;
+        e = readBlock(currentBlock, blockBuffer);
+        if (e == -1) {
+            perror("could not read block");
+            return -1;
+        }
 
         if (remaining < BLOCK_SIZE) {
 //            printf("a");
-
             // <8 bytes remaining, can't copy all bytes
             memcpy(buf + pos, blockBuffer, remaining);
 
@@ -592,7 +605,6 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         }
         else if (i == 0 && offset < BLOCK_SIZE) {
 //            printf("b");
-
             // starting block may not be aligned, copy with offset into buffer
             memcpy(buf + pos, blockBuffer + offset, BLOCK_SIZE - offset);
 
@@ -601,7 +613,6 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         }
         else {
 //            printf("c");
-
             // enough bytes
             memcpy(buf + pos, blockBuffer, BLOCK_SIZE);
 
@@ -611,17 +622,15 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         }
         pos += diff;
         remaining -= diff;
-
 //        printf("%u: %s\n", currentBlock, blockBuffer);
-
         currentBlock = getFATValue(currentBlock);
     }
-
     return 0;
 }
 
 
 int fs_write(int fildes, void *buf, size_t nbyte) {
+    int e;
     struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
     if (fd->entry == NULL) {
         perror("fd does not exist");
@@ -704,7 +713,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
         if (remaining < BLOCK_SIZE) {
 //            printf("a");
-
             // <8 bytes remaining, can't copy all bytes
             memcpy(blockBuffer, buf + pos, remaining);
 
@@ -713,7 +721,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
         else if (i == 0 && offset < BLOCK_SIZE) {
 //            printf("b");
-
             // starting block may not be aligned, copy with offset into buffer
             memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
 
@@ -722,7 +729,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
         else {
 //            printf("c");
-
             // enough bytes
             memcpy(blockBuffer, buf + pos, BLOCK_SIZE);
 
@@ -733,19 +739,24 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         fd->ptr += diff;
         pos += diff;
         remaining -= diff;
-//
         if (countSize) {
             sizeDifference += diff;
         }
-
 //        printf("%u, %zu: %s\n", currentBlock, diff, blockBuffer);
-
-        writeBlock(currentBlock, blockBuffer);
+        e = writeBlock(currentBlock, blockBuffer);
+        if (e == -1) {
+            perror("could not write to block");
+            return -1;
+        }
 
         // find next free block
         if (getFATValue(currentBlock) == FREE_BLOCK || getFATValue(currentBlock) == END_BLOCK) {
             previousBlock = currentBlock;
             currentBlock = findNextFreeBlockExclude(previousBlock);
+            if (currentBlock == -1) {
+                perror("out of free space");
+                return -1;
+            }
         }
         else {
             previousBlock = currentBlock;
@@ -779,7 +790,6 @@ int fs_lseek(int fildes, off_t offset) {
     }
 
 //    printf("> %ld :%ldu\n", fd->ptr, offset);
-
     e = fildesUpdateSeek(fd, offset);
     if (e == -1) {
         return -1;
