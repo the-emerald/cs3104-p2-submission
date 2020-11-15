@@ -140,7 +140,7 @@ int fildesUpdateSeek(struct FilDes *fd, off_t value) {
 }
 
 struct RootDirectoryMetaData {
-    struct FilDes fds[65535];   // For now u16 max number of fds
+    struct FilDes fds[MAX_FILDES];   // For now u16 max number of fds
 } rootDirectoryMetaData;
 
 // Reads Root directory from FD into the global
@@ -387,7 +387,19 @@ int umount_fs() {
 }
 
 int fs_create(char *name) {
+    int e;
     // TODO: Find if name already exists
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (strcmp(rootDirectory.directory[i].fileName, name) == 0) {
+            // if names match
+            e = fs_delete(name);
+            if (e == -1) {
+                perror("could not create file");
+                return -1;
+            }
+            break;
+        }
+    }
 
     // Find available entry in root directory
     int nextFree = -1;
@@ -409,7 +421,7 @@ int fs_create(char *name) {
     int fd = -1;
 
     // Find first available fd
-    for (int i = 0; i < MAX_ENTRIES; i++) {
+    for (int i = 0; i < MAX_FILDES; i++) {
         if (rootDirectoryMetaData.fds[i].entry == NULL) {
             // Set up FD
             rootDirectoryMetaData.fds[i].entry = &rootDirectory.directory[nextFree];
@@ -429,6 +441,46 @@ int fs_create(char *name) {
 }
 
 int fs_delete(char *name) {
+    // Find the file
+    struct Entry *entry = NULL;
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
+            entry = &rootDirectory.directory[i];
+            break;
+        }
+    }
+    if (entry == NULL) {
+        perror("file does not exist");
+        return -1;
+    }
+
+    // Check if there are any FDs pointing to it
+    for (int i = 0; i < MAX_FILDES; i++) {
+        if (rootDirectoryMetaData.fds[i].entry == entry) {
+            perror("file in use, cannot delete");
+            return -1;
+        }
+    }
+
+    // If not, we can nuke it.
+    char blank[BLOCK_SIZE];
+    memset(blank, 0, BLOCK_SIZE);
+
+    int block = entry->index;
+    int tempBlock = entry->index;
+
+    do {
+        writeBlock(block, blank);
+        tempBlock = block;
+        block = getFATValue(block);
+        setFATValue(tempBlock, FREE_BLOCK);
+    } while (block != END_BLOCK);
+
+    // Clean up root directory
+    entry->index = 0;
+    entry->size = 0;
+    memset(entry->fileName, 0, 32);
+
     return 0;
 }
 
@@ -443,6 +495,7 @@ int fs_open(char *name, int mode) {
     for (int i = 0; i < MAX_ENTRIES; i++) {
         if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
             entry = &rootDirectory.directory[i];
+            break;
         }
     }
     if (entry == NULL) {
