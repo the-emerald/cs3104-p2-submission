@@ -5,7 +5,13 @@ DEPS = fat8.h
 
 default: all
 
-all: test1 test2 test3 test4 test5 test6
+all: test1 test2 test3 test4 test5 test6 test7
+
+test7: test7.o fat8.o $(DEPS)
+	$(CC) $(LFLAGS) test7.o fat8.o -o test7
+
+test7.o:
+	$(CC) $(CFLAGS) test7.c -o test7.o
 
 test6: test6.o fat8.o $(DEPS)
 	$(CC) $(LFLAGS) test6.o fat8.o -o test6
@@ -47,4 +53,4 @@ test1.o:
 	$(CC) $(CFLAGS) test1.c -o test1.o
 
 clean:
-	rm -f *.o *.f8 test1 test2 test3 test4 test5 test6
+	rm -f *.o *.f8 test1 test2 test3 test4 test5 test6 test7
