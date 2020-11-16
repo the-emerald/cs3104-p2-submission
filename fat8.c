@@ -181,6 +181,23 @@ struct Block {
     unsigned char blk[BLOCK_SIZE];
 };
 
+struct Entry *findEntry(const char *name);
+
+void setupSeeker(const struct FilDes *fd, int *previousBlock, int *currentBlock, int *seeker);
+
+size_t copyBytes(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i);
+
+struct Entry *findEntry(const char *name) {
+    struct Entry *entry = NULL;
+    for (int i = 0; i < MAX_ENTRIES; i++) {
+        if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
+            entry = &rootDirectory.directory[i];
+            break;
+        }
+    }
+    return entry;
+}
+
 int readBlock(int block, char *buf) {
     int e;
     if (!mounted) {
@@ -447,13 +464,7 @@ int fs_create(char *name) {
 int fs_delete(char *name) {
     int e;
     // Find the file
-    struct Entry *entry = NULL;
-    for (int i = 0; i < MAX_ENTRIES; i++) {
-        if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
-            entry = &rootDirectory.directory[i];
-            break;
-        }
-    }
+    struct Entry* entry = findEntry(name);
     if (entry == NULL) {
         perror("file does not exist");
         return -1;
@@ -472,7 +483,6 @@ int fs_delete(char *name) {
     memset(blank, 0, BLOCK_SIZE);
 
     int block = entry->index;
-    int tempBlock;
 
     do {
         e = writeBlock(block, blank);
@@ -481,7 +491,7 @@ int fs_delete(char *name) {
             return -1;
         }
         
-        tempBlock = block;
+        int tempBlock = block;
         block = getFATValue(block);
         setFATValue(tempBlock, FREE_BLOCK);
     } while (block != END_BLOCK);
@@ -501,13 +511,7 @@ int fs_open(char *name, int mode) {
     }
 
     // Check if name exists
-    struct Entry *entry = NULL;
-    for (int i = 0; i < MAX_ENTRIES; i++) {
-        if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
-            entry = &rootDirectory.directory[i];
-            break;
-        }
-    }
+    struct Entry *entry = findEntry(name);
     if (entry == NULL) {
         perror("file not found");
         return -1;
@@ -564,18 +568,12 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     }
 
     // seek to block
+    int previousBlock;
     int currentBlock = fd->entry->index;
     int seeker = 0;
 
-    while (true) {
-        if (fd->ptr - seeker < BLOCK_SIZE) {
-            break;
-        }
+    setupSeeker(fd, &previousBlock, &currentBlock, &seeker);
 
-        // advance
-        currentBlock = getFATValue(currentBlock);
-        seeker += BLOCK_SIZE;
-    }
     size_t blocks = blocksRequired(nbyte);
 
     // set up tracking pointers
@@ -648,43 +646,34 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
     int currentBlock = fd->entry->index;
     int seeker = 0;
 
-    while (true) {
-        if (currentBlock == FREE_BLOCK) {
-            // File is empty.
-            break;
-        }
-
-        if (fd->ptr - seeker < BLOCK_SIZE) {
-            // Right place to start!
-            break;
-        }
-
-        // Advance to next
-        previousBlock = currentBlock;
-        currentBlock = getFATValue(currentBlock);
-        seeker += BLOCK_SIZE;
+    if (currentBlock != FREE_BLOCK) {
+        // don't seek if we're empty file
+        setupSeeker(fd, &previousBlock, &currentBlock, &seeker);
     }
 
+    switch (currentBlock) {
+        case FREE_BLOCK:
+            // empty file, init needed
+            currentBlock = findNextFreeBlock();
+            if (currentBlock == -1) {
+                perror("out of free space");
+                return -1;
+            }
+            fd->entry->index = currentBlock;
+            countSize = true;
+            break;
 
-    // if this is a blank file we need to initialise
-    if (currentBlock == FREE_BLOCK) {
-        currentBlock = findNextFreeBlock();
-        if (currentBlock == -1) {
-            perror("out of free space");
-            return -1;
-        }
-        fd->entry->index = currentBlock;
-        countSize = true;
-    }
-
-    // if this is end of file we need to extend
-    if (currentBlock == END_BLOCK) {
-        currentBlock = findNextFreeBlock();
-        if (currentBlock == -1) {
-            perror("out of free space");
-            return -1;
-        }
-        setFATValue(previousBlock, currentBlock);
+        case END_BLOCK:
+            // end block, need to extend
+            currentBlock = findNextFreeBlock();
+            if (currentBlock == -1) {
+                perror("out of free space");
+                return -1;
+            }
+            setFATValue(previousBlock, currentBlock);
+            break;
+        default:
+            break;
     }
 
     // set up buffer
@@ -696,10 +685,14 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
     // for each block
     for (size_t i = 0; i < blocks; i++) {
-        size_t diff = 0;
+        size_t diff;
 
         // copy buffer
-        readBlock(currentBlock, blockBuffer);
+        e = readBlock(currentBlock, blockBuffer);
+        if (e == -1) {
+            perror("could not read block");
+            return -1;
+        }
 
         if (getFATValue(currentBlock) == FREE_BLOCK) {
             // if block is end, then count non-zeros
@@ -749,9 +742,9 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             return -1;
         }
 
+        previousBlock = currentBlock;
         // find next free block
         if (getFATValue(currentBlock) == FREE_BLOCK || getFATValue(currentBlock) == END_BLOCK) {
-            previousBlock = currentBlock;
             currentBlock = findNextFreeBlockExclude(previousBlock);
             if (currentBlock == -1) {
                 perror("out of free space");
@@ -759,7 +752,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             }
         }
         else {
-            previousBlock = currentBlock;
             currentBlock = getFATValue(currentBlock);
         }
 
@@ -778,6 +770,50 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
     return 0;
 
+}
+
+size_t copyBytes(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i) {
+    size_t diff;
+    if (remaining < BLOCK_SIZE) {
+//            printf("a");
+        // <8 bytes remaining, can't copy all bytes
+        memcpy(bufDest, bufSrc + pos, remaining);
+
+        // advance pointers
+        diff = remaining;
+    }
+    else if (i == 0 && offset < BLOCK_SIZE) {
+//            printf("b");
+        // starting block may not be aligned, copy with offset into buffer
+        memcpy(bufDest + offset, bufSrc + pos, BLOCK_SIZE - offset);
+
+        // advance pointers
+        diff = (BLOCK_SIZE - offset);
+    }
+    else {
+//            printf("c");
+        // enough bytes
+        memcpy(bufDest, bufSrc + pos, BLOCK_SIZE);
+
+        // advance pointers
+        diff = BLOCK_SIZE;
+    }
+    return diff;
+}
+
+
+void setupSeeker(const struct FilDes *fd, int *previousBlock, int *currentBlock, int *seeker) {
+    while (true) {
+        if (fd->ptr - (*seeker) < BLOCK_SIZE) {
+            // Right place to start!
+            break;
+        }
+
+        // Advance to next
+        (*previousBlock) = (*currentBlock);
+        (*currentBlock) = getFATValue((*currentBlock));
+        (*seeker) += BLOCK_SIZE;
+    }
 }
 
 int fs_lseek(int fildes, off_t offset) {
@@ -799,17 +835,10 @@ int fs_lseek(int fildes, off_t offset) {
 }
 
 int fs_filesize(char *name) {
-    int sz = -1;
-    for (int i = 0; i < MAX_ENTRIES; i++) {
-        if (strcmp(name, rootDirectory.directory[i].fileName) == 0) {
-            sz = rootDirectory.directory[i].size;
-        }
-    }
-
-    if (sz == -1) {
+    struct Entry* entry = findEntry(name);
+    if (entry == NULL) {
         perror("file not found");
-        return -1;
     }
 
-    return sz;
+    return entry->size;
 }
