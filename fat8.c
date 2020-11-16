@@ -230,10 +230,7 @@ int writeBlock(int block, char *buf) {
     }
 //    fs_visualise();
 
-    off_t offset = DATA_REGION_START + (block * BLOCK_SIZE);
-//    printf("%ld", offset);
-
-    e = lseek(fileSystemFD, offset, SEEK_SET);
+    e = lseek(fileSystemFD, DATA_REGION_START + (block * BLOCK_SIZE), SEEK_SET);
     if (e == -1) {
         perror("could not seek to block");
         return -1;
@@ -295,13 +292,9 @@ int make_fs(char *store_name) {
     };
     write(fd, &vbr, sizeof(vbr));
 
-    printf("%lu\n", sizeof(vbr));
-
     // Write FAT region
     struct FATRegion fat = {};
     write(fd, &fat, sizeof(fat));
-
-    printf("%lu\n", sizeof(fat));
 
     // Write root directory
     struct Entry emptyEntry = {
@@ -311,15 +304,11 @@ int make_fs(char *store_name) {
         write(fd, &emptyEntry, sizeof(emptyEntry));
     }
 
-    printf("%lu*%u\n", sizeof(emptyEntry), MAX_ENTRIES);
-
     // Write data region (all zeros)
     char nothing = 0;
     for (int i = 0; i < TOTAL_BLOCKS * BLOCK_SIZE; i++) {
         write(fd, &nothing, sizeof(char));
     }
-    printf("%lu*%u*%u\n", sizeof(char), TOTAL_BLOCKS, BLOCK_SIZE);
-
 
     // Close FS
     error = close(fd);
@@ -729,10 +718,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         if (e == -1) {
             perror("could not write to block");
             return -1;
-        }
-
-        if (currentBlock == 0xF3 || currentBlock == 0xF4 || currentBlock == 0xF5 || currentBlock == 0xF6) {
-//            printf("gotit\n");
         }
 
         previousBlock = currentBlock;
