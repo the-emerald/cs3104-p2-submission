@@ -3,6 +3,7 @@
 
 *.o
 *.f8
+*.hex
 
 test1
 test2

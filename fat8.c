@@ -696,11 +696,17 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
 
         if (getFATValue(currentBlock) == FREE_BLOCK) {
+            countSize = true;
+        }
+        else if (getFATValue(currentBlock) == END_BLOCK) {
             // if block is end, then count non-zeros
             countSize = true;
-            for (size_t s = 0; s < BLOCK_SIZE; s++) {
-                if (blockBuffer[s] != 0) {
-                    sizeDifference -= 1;
+            if (i != 0) {
+                // only count non-zeros if we're not the
+                for (size_t s = 0; s < BLOCK_SIZE; s++) {
+                    if (blockBuffer[s] != 0) {
+                        sizeDifference -= 1;
+                    }
                 }
             }
         }
@@ -713,7 +719,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         if (countSize) {
             sizeDifference += diff;
         }
-//        printf("\n%u, %d: %s\n", currentBlock, diff, blockBuffer);
+//        printf("\n%u, %d: %s (sd %u)\n", currentBlock, diff, blockBuffer, sizeDifference);
         e = writeBlock(currentBlock, blockBuffer);
         if (e == -1) {
             perror("could not write to block");
@@ -760,7 +766,7 @@ int copyWriteBlock(void *bufSrc, void *bufDest, size_t pos, size_t remaining, si
         // advance pointers
         diff = remaining;
     } else if (i == 0 && offset < BLOCK_SIZE) {
-//            printf("b");
+//            printf("b - offset %zu", offset);
         // starting block may not be aligned, copy with offset into buffer
         memcpy(bufDest + offset, bufSrc + pos, BLOCK_SIZE - offset);
 
