@@ -721,7 +721,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
 
         previousBlock = currentBlock;
-//        printf("cur %X\n", currentBlock);
         // find next free block
         if (getFATValue(currentBlock) == FREE_BLOCK || getFATValue(currentBlock) == END_BLOCK) {
             currentBlock = findNextFreeBlockExclude(previousBlock);
@@ -735,8 +734,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             currentBlock = getFATValue(currentBlock);
         }
 
-//        printf("nxt %X\n\n", currentBlock);
-
         if (i == blocks - 1) {
             // if last block: 0xFF
             setFATValue(previousBlock, END_BLOCK);
@@ -744,8 +741,6 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             // write as normal
             setFATValue(previousBlock, currentBlock);
         }
-
-        fs_visualise();
     }
 
     // Update file size
