@@ -53,7 +53,7 @@ struct FATRegion {
 int findNextFreeBlock() {
     for (int i = 0; i < MAX_BLOCKS; i++) {
         if (fatRegion.fat[i] == 0x00) {
-            return i+1;
+            return i + 1;
         }
     }
     return -1;
@@ -61,11 +61,11 @@ int findNextFreeBlock() {
 
 int findNextFreeBlockExclude(int block) {
     for (int i = 0; i < MAX_BLOCKS; i++) {
-        if (i == block-1) {
+        if (i == block - 1) {
             continue;
         }
         if (fatRegion.fat[i] == 0x00) {
-            return i+1;
+            return i + 1;
         }
     }
     return -1;
@@ -120,11 +120,11 @@ struct Entry {
 };
 
 struct RootDirectory {
-     struct Entry directory[MAX_ENTRIES];
+    struct Entry directory[MAX_ENTRIES];
 } rootDirectory;
 
 struct FilDes {
-    struct Entry* entry;
+    struct Entry *entry;
     int mode;
     off_t ptr;
 };
@@ -185,7 +185,9 @@ struct Entry *findEntry(const char *name);
 
 void setupSeeker(const struct FilDes *fd, int *previousBlock, int *currentBlock, int *seeker);
 
-size_t copyBytes(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i);
+int copyReadBlock(void *bufDest, char *bufSrc, size_t pos, size_t remaining, size_t offset, size_t i);
+
+int copyWriteBlock(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i);
 
 struct Entry *findEntry(const char *name) {
     struct Entry *entry = NULL;
@@ -280,7 +282,7 @@ void fs_visualise() {
     printf("\n");
 }
 
-int make_fs(char* store_name) {
+int make_fs(char *store_name) {
     int error;
 
     // Create FS file
@@ -324,7 +326,7 @@ int make_fs(char* store_name) {
     return 0;
 }
 
-int mount_fs(char* store_name) {
+int mount_fs(char *store_name) {
     int e;
 
     fileSystemFD = open(store_name, O_RDWR);
@@ -464,7 +466,7 @@ int fs_create(char *name) {
 int fs_delete(char *name) {
     int e;
     // Find the file
-    struct Entry* entry = findEntry(name);
+    struct Entry *entry = findEntry(name);
     if (entry == NULL) {
         perror("file does not exist");
         return -1;
@@ -490,7 +492,7 @@ int fs_delete(char *name) {
             perror("could not write to block");
             return -1;
         }
-        
+
         int tempBlock = block;
         block = getFATValue(block);
         setFATValue(tempBlock, FREE_BLOCK);
@@ -593,37 +595,42 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
             return -1;
         }
 
-        if (remaining < BLOCK_SIZE) {
-//            printf("a");
-            // <8 bytes remaining, can't copy all bytes
-            memcpy(buf + pos, blockBuffer, remaining);
+        diff = copyReadBlock(buf, blockBuffer, pos, remaining, offset, i);
 
-            // advance pointers
-            diff = (BLOCK_SIZE - remaining);
-        }
-        else if (i == 0 && offset < BLOCK_SIZE) {
-//            printf("b");
-            // starting block may not be aligned, copy with offset into buffer
-            memcpy(buf + pos, blockBuffer + offset, BLOCK_SIZE - offset);
-
-            // advance pointers
-            diff = (BLOCK_SIZE - offset);
-        }
-        else {
-//            printf("c");
-            // enough bytes
-            memcpy(buf + pos, blockBuffer, BLOCK_SIZE);
-
-            // advance pointers
-            diff = BLOCK_SIZE;
-
-        }
         pos += diff;
         remaining -= diff;
 //        printf("%u: %s\n", currentBlock, blockBuffer);
         currentBlock = getFATValue(currentBlock);
     }
     return 0;
+}
+
+int copyReadBlock(void *bufDest, char *bufSrc, size_t pos, size_t remaining, size_t offset, size_t i) {
+    int diff;
+    if (remaining < BLOCK_SIZE) {
+//            printf("a");
+        // <8 bytes remaining, can't copy all bytes
+        memcpy(bufDest + pos, bufSrc, remaining);
+
+        // advance pointers
+        diff = (BLOCK_SIZE - remaining);
+    } else if (i == 0 && offset < BLOCK_SIZE) {
+//            printf("b");
+        // starting block may not be aligned, copy with offset into buffer
+        memcpy(bufDest + pos, bufSrc + offset, BLOCK_SIZE - offset);
+
+        // advance pointers
+        diff = (BLOCK_SIZE - offset);
+    } else {
+//            printf("c");
+        // enough bytes
+        memcpy(bufDest + pos, bufSrc, BLOCK_SIZE);
+
+        // advance pointers
+        diff = BLOCK_SIZE;
+
+    }
+    return diff;
 }
 
 
@@ -685,7 +692,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
     // for each block
     for (size_t i = 0; i < blocks; i++) {
-        size_t diff;
+        int diff;
 
         // copy buffer
         e = readBlock(currentBlock, blockBuffer);
@@ -704,30 +711,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             }
         }
 
-        if (remaining < BLOCK_SIZE) {
-//            printf("a");
-            // <8 bytes remaining, can't copy all bytes
-            memcpy(blockBuffer, buf + pos, remaining);
-
-            // advance pointers
-            diff = remaining;
-        }
-        else if (i == 0 && offset < BLOCK_SIZE) {
-//            printf("b");
-            // starting block may not be aligned, copy with offset into buffer
-            memcpy(blockBuffer + offset, buf + pos, BLOCK_SIZE - offset);
-
-            // advance pointers
-            diff = (BLOCK_SIZE - offset);
-        }
-        else {
-//            printf("c");
-            // enough bytes
-            memcpy(blockBuffer, buf + pos, BLOCK_SIZE);
-
-            // advance pointers
-            diff = BLOCK_SIZE;
-        }
+        diff = copyWriteBlock(buf, blockBuffer, pos, remaining, offset, i);
 
         fd->ptr += diff;
         pos += diff;
@@ -750,16 +734,14 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
                 perror("out of free space");
                 return -1;
             }
-        }
-        else {
+        } else {
             currentBlock = getFATValue(currentBlock);
         }
 
         if (i == blocks - 1) {
             // if last block: 0xFF
             setFATValue(previousBlock, END_BLOCK);
-        }
-        else {
+        } else {
             // write as normal
             setFATValue(previousBlock, currentBlock);
         }
@@ -772,8 +754,8 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
 }
 
-size_t copyBytes(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i) {
-    size_t diff;
+int copyWriteBlock(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i) {
+    int diff;
     if (remaining < BLOCK_SIZE) {
 //            printf("a");
         // <8 bytes remaining, can't copy all bytes
@@ -781,16 +763,14 @@ size_t copyBytes(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size
 
         // advance pointers
         diff = remaining;
-    }
-    else if (i == 0 && offset < BLOCK_SIZE) {
+    } else if (i == 0 && offset < BLOCK_SIZE) {
 //            printf("b");
         // starting block may not be aligned, copy with offset into buffer
         memcpy(bufDest + offset, bufSrc + pos, BLOCK_SIZE - offset);
 
         // advance pointers
         diff = (BLOCK_SIZE - offset);
-    }
-    else {
+    } else {
 //            printf("c");
         // enough bytes
         memcpy(bufDest, bufSrc + pos, BLOCK_SIZE);
@@ -835,7 +815,7 @@ int fs_lseek(int fildes, off_t offset) {
 }
 
 int fs_filesize(char *name) {
-    struct Entry* entry = findEntry(name);
+    struct Entry *entry = findEntry(name);
     if (entry == NULL) {
         perror("file not found");
     }
