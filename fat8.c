@@ -13,12 +13,7 @@
 // typedef
 struct VolumeBootRecord;
 struct FATRegion;
-
 struct Entry;
-struct RootDirectory;
-
-struct Block;
-struct DataRegion;
 
 // The fd of the underlying file system
 int fileSystemFD = -1;
@@ -176,10 +171,6 @@ int writeRootDirectory() {
     }
     return 0;
 }
-
-struct Block {
-    unsigned char blk[BLOCK_SIZE];
-};
 
 struct Entry *findEntry(const char *name);
 
@@ -582,7 +573,7 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     size_t pos = 0;
     size_t remaining = nbyte;
 
-    size_t offset = fd->ptr - seeker;
+    size_t offset = (size_t) (fd->ptr - seeker);
 
     // buffer
     char blockBuffer[BLOCK_SIZE];
@@ -688,7 +679,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
     size_t pos = 0;
     size_t remaining = nbyte;
 
-    size_t offset = fd->ptr - seeker;
+    size_t offset = (size_t) (fd->ptr - seeker);
 
     // for each block
     for (size_t i = 0; i < blocks; i++) {
