@@ -230,7 +230,10 @@ int writeBlock(int block, char *buf) {
     }
 //    fs_visualise();
 
-    e = lseek(fileSystemFD, DATA_REGION_START + (block * BLOCK_SIZE), SEEK_SET);
+    off_t offset = DATA_REGION_START + (block * BLOCK_SIZE);
+//    printf("%ld", offset);
+
+    e = lseek(fileSystemFD, offset, SEEK_SET);
     if (e == -1) {
         perror("could not seek to block");
         return -1;
@@ -292,9 +295,13 @@ int make_fs(char *store_name) {
     };
     write(fd, &vbr, sizeof(vbr));
 
+    printf("%lu\n", sizeof(vbr));
+
     // Write FAT region
     struct FATRegion fat = {};
     write(fd, &fat, sizeof(fat));
+
+    printf("%lu\n", sizeof(fat));
 
     // Write root directory
     struct Entry emptyEntry = {
@@ -304,11 +311,15 @@ int make_fs(char *store_name) {
         write(fd, &emptyEntry, sizeof(emptyEntry));
     }
 
+    printf("%lu*%u\n", sizeof(emptyEntry), MAX_ENTRIES);
+
     // Write data region (all zeros)
     char nothing = 0;
     for (int i = 0; i < TOTAL_BLOCKS * BLOCK_SIZE; i++) {
         write(fd, &nothing, sizeof(char));
     }
+    printf("%lu*%u*%u\n", sizeof(char), TOTAL_BLOCKS, BLOCK_SIZE);
+
 
     // Close FS
     error = close(fd);
@@ -713,19 +724,19 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         if (countSize) {
             sizeDifference += diff;
         }
-        printf("\n%u, %d: %s\n", currentBlock, diff, blockBuffer);
+//        printf("\n%u, %d: %s\n", currentBlock, diff, blockBuffer);
         e = writeBlock(currentBlock, blockBuffer);
         if (e == -1) {
             perror("could not write to block");
             return -1;
         }
 
-        if (currentBlock == 0xF5 || currentBlock == 0xF6) {
-            printf("gotit\n");
+        if (currentBlock == 0xF3 || currentBlock == 0xF4 || currentBlock == 0xF5 || currentBlock == 0xF6) {
+//            printf("gotit\n");
         }
 
         previousBlock = currentBlock;
-        printf("cur %X\n", currentBlock);
+//        printf("cur %X\n", currentBlock);
         // find next free block
         if (getFATValue(currentBlock) == FREE_BLOCK || getFATValue(currentBlock) == END_BLOCK) {
             currentBlock = findNextFreeBlockExclude(previousBlock);
@@ -739,7 +750,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             currentBlock = getFATValue(currentBlock);
         }
 
-        printf("nxt %X\n\n", currentBlock);
+//        printf("nxt %X\n\n", currentBlock);
 
         if (i == blocks - 1) {
             // if last block: 0xFF
@@ -762,21 +773,21 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 int copyWriteBlock(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i) {
     int diff;
     if (remaining < BLOCK_SIZE) {
-            printf("a");
+//            printf("a");
         // <8 bytes remaining, can't copy all bytes
         memcpy(bufDest, bufSrc + pos, remaining);
 
         // advance pointers
         diff = remaining;
     } else if (i == 0 && offset < BLOCK_SIZE) {
-            printf("b");
+//            printf("b");
         // starting block may not be aligned, copy with offset into buffer
         memcpy(bufDest + offset, bufSrc + pos, BLOCK_SIZE - offset);
 
         // advance pointers
         diff = (BLOCK_SIZE - offset);
     } else {
-            printf("c");
+//            printf("c");
         // enough bytes
         memcpy(bufDest, bufSrc + pos, BLOCK_SIZE);
 
