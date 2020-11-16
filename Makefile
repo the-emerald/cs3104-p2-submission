@@ -5,7 +5,25 @@ DEPS = fat8.h
 
 default: all
 
-all: test1 test2 test3 test4 test5 test6 test7
+all: test1 test2 test3 test4 test5 test6 test7 test8 test9 test10
+
+test10: test10.o fat8.o $(DEPS)
+	$(CC) $(LFLAGS) test10.o fat8.o -o test10
+
+test10.o:
+	$(CC) $(CFLAGS) test10.c -o test10.o
+
+test9: test9.o fat8.o $(DEPS)
+	$(CC) $(LFLAGS) test9.o fat8.o -o test9
+
+test9.o:
+	$(CC) $(CFLAGS) test9.c -o test9.o
+
+test8: test8.o fat8.o $(DEPS)
+	$(CC) $(LFLAGS) test8.o fat8.o -o test8
+
+test8.o:
+	$(CC) $(CFLAGS) test8.c -o test8.o
 
 test7: test7.o fat8.o $(DEPS)
 	$(CC) $(LFLAGS) test7.o fat8.o -o test7
@@ -53,4 +71,5 @@ test1.o:
 	$(CC) $(CFLAGS) test1.c -o test1.o
 
 clean:
-	rm -f *.o *.f8 test1 test2 test3 test4 test5 test6 test7
+	rm -f *.o *.f8 *.hex test1 test2 test3 test4 test5 test6 test7 test8 test9 test10
+	rm -f test10_temp.txt

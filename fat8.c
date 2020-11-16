@@ -197,7 +197,7 @@ int readBlock(int block, char *buf) {
         perror("not mounted");
         return -1;
     }
-    if (block < 0 || block >= MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
+    if (block < 0 || block > MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
         perror("index out of bounds");
         return -1;
     }
@@ -210,7 +210,7 @@ int readBlock(int block, char *buf) {
 
     e = read(fileSystemFD, buf, BLOCK_SIZE);
     if (e == -1) {
-        perror("could not write to fs");
+        perror("could not read from fs");
         return -1;
     }
 
@@ -223,23 +223,26 @@ int writeBlock(int block, char *buf) {
         perror("not mounted");
         return -1;
     }
-    if (block < 0 || block >= MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
+    fs_visualise();
+    if (block < 0 || block > MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
         perror("index out of bounds");
         return -1;
     }
+    fs_visualise();
 
     e = lseek(fileSystemFD, DATA_REGION_START + (block * BLOCK_SIZE), SEEK_SET);
     if (e == -1) {
         perror("could not seek to block");
         return -1;
     }
+    fs_visualise();
 
     e = write(fileSystemFD, buf, BLOCK_SIZE);
     if (e == -1) {
         perror("could not write to fs");
         return -1;
     }
-
+    fs_visualise();
     return 0;
 }
 
@@ -710,24 +713,33 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         if (countSize) {
             sizeDifference += diff;
         }
-//        printf("%u, %zu: %s\n", currentBlock, diff, blockBuffer);
-        e = writeBlock(currentBlock, blockBuffer);
+        printf("\n%u, %d: %s\n", currentBlock, diff, blockBuffer);
+        e = writeBlock(0xF6, blockBuffer);
         if (e == -1) {
             perror("could not write to block");
             return -1;
         }
 
+        if (currentBlock == 0xF5 || currentBlock == 0xF6) {
+            printf("gotit\n");
+        }
+
         previousBlock = currentBlock;
+        printf("cur %X\n", currentBlock);
         // find next free block
         if (getFATValue(currentBlock) == FREE_BLOCK || getFATValue(currentBlock) == END_BLOCK) {
             currentBlock = findNextFreeBlockExclude(previousBlock);
             if (currentBlock == -1) {
                 perror("out of free space");
+                // out of space. to make sure the FS is still usable, bail out and set this block to 0xFF
+                setFATValue(previousBlock, END_BLOCK);
                 return -1;
             }
         } else {
             currentBlock = getFATValue(currentBlock);
         }
+
+        printf("nxt %X\n\n", currentBlock);
 
         if (i == blocks - 1) {
             // if last block: 0xFF
@@ -736,6 +748,8 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             // write as normal
             setFATValue(previousBlock, currentBlock);
         }
+
+        fs_visualise();
     }
 
     // Update file size
@@ -748,21 +762,21 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 int copyWriteBlock(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i) {
     int diff;
     if (remaining < BLOCK_SIZE) {
-//            printf("a");
+            printf("a");
         // <8 bytes remaining, can't copy all bytes
         memcpy(bufDest, bufSrc + pos, remaining);
 
         // advance pointers
         diff = remaining;
     } else if (i == 0 && offset < BLOCK_SIZE) {
-//            printf("b");
+            printf("b");
         // starting block may not be aligned, copy with offset into buffer
         memcpy(bufDest + offset, bufSrc + pos, BLOCK_SIZE - offset);
 
         // advance pointers
         diff = (BLOCK_SIZE - offset);
     } else {
-//            printf("c");
+            printf("c");
         // enough bytes
         memcpy(bufDest, bufSrc + pos, BLOCK_SIZE);
 
@@ -809,6 +823,7 @@ int fs_filesize(char *name) {
     struct Entry *entry = findEntry(name);
     if (entry == NULL) {
         perror("file not found");
+        return -1;
     }
 
     return entry->size;
