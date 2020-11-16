@@ -223,26 +223,26 @@ int writeBlock(int block, char *buf) {
         perror("not mounted");
         return -1;
     }
-    fs_visualise();
+//    fs_visualise();
     if (block < 0 || block > MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
         perror("index out of bounds");
         return -1;
     }
-    fs_visualise();
+//    fs_visualise();
 
     e = lseek(fileSystemFD, DATA_REGION_START + (block * BLOCK_SIZE), SEEK_SET);
     if (e == -1) {
         perror("could not seek to block");
         return -1;
     }
-    fs_visualise();
+//    fs_visualise();
 
     e = write(fileSystemFD, buf, BLOCK_SIZE);
     if (e == -1) {
         perror("could not write to fs");
         return -1;
     }
-    fs_visualise();
+//    fs_visualise();
     return 0;
 }
 
@@ -714,7 +714,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
             sizeDifference += diff;
         }
         printf("\n%u, %d: %s\n", currentBlock, diff, blockBuffer);
-        e = writeBlock(0xF6, blockBuffer);
+        e = writeBlock(currentBlock, blockBuffer);
         if (e == -1) {
             perror("could not write to block");
             return -1;
