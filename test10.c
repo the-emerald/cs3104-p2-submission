@@ -38,19 +38,12 @@ int main() {
     e = fs_write(fd, random, strlen(random) + 1);
 
     if (e == -1) {
-        return -1;
+        printf("- Copied excessively large file into %u\n", fd);
+        e = umount_fs();
+        if (e == -1) {
+            perror("could not umount fs");
+        }
     }
-
-    printf("- Copied excessively large file into %u\n", fd);
-
-
-    e = umount_fs();
-    if (e == -1) {
-        perror("could not umount fs");
-    }
-
-    printf("- Unmounted FS\n");
-
 //    free(checkTwo);
 //    free(checkThree);
 }

@@ -10,21 +10,28 @@
 #include <stdbool.h>
 #include <memory.h>
 
-// typedef
 struct VolumeBootRecord;
 struct FATRegion;
 struct Entry;
 
 // The fd of the underlying file system
 int fileSystemFD = -1;
+// Whether the file system has been mounted
 bool mounted = false;
 
+/**
+ * Holds parameters about the file system
+ */
 struct VolumeBootRecord {
     uint32_t magic;
     uint32_t block_size;
     uint32_t max_entries;
 } volumeBootRecord;
 
+/**
+ * Reads the Volume Boot Record (VBR) from memory into the global struct.
+ * @return 0 on success, -1 on error
+ */
 int readVolumeBootRecord() {
     int e;
     e = lseek(fileSystemFD, VBR_START, SEEK_SET);
@@ -41,10 +48,17 @@ int readVolumeBootRecord() {
     return 0;
 }
 
+/**
+ * Holds the File Allocation Table for the file system
+ */
 struct FATRegion {
     uint8_t fat[MAX_BLOCKS];
 } fatRegion;
 
+/**
+ * Find the next free block available in the FAT
+ * @return A free block on success, -1 on failure (i.e. all blocks full)
+ */
 int findNextFreeBlock() {
     for (int i = 0; i < MAX_BLOCKS; i++) {
         if (fatRegion.fat[i] == 0x00) {
@@ -54,6 +68,11 @@ int findNextFreeBlock() {
     return -1;
 }
 
+/**
+ * Find the next free block available in the FAT
+ * @param block is a block to ignore while searching, even if that block is available
+ * @return A free block on success, -1 on failure
+ */
 int findNextFreeBlockExclude(int block) {
     for (int i = 0; i < MAX_BLOCKS; i++) {
         if (i == block - 1) {
@@ -66,15 +85,28 @@ int findNextFreeBlockExclude(int block) {
     return -1;
 }
 
+/**
+ * Set the FAT value of a block
+ * @param block
+ * @param value is the value to set the block to (i.e. the
+ */
 void setFATValue(uint8_t block, uint8_t value) {
     fatRegion.fat[block - 1] = value;
 }
 
+/**
+ * Get the FAT value of a block
+ * @param block
+ * @return the value of the block
+ */
 uint8_t getFATValue(uint8_t block) {
     return fatRegion.fat[block - 1];
 }
 
-// Reads FAT from FD into the global
+/**
+ * Reads the FAT from the global file descriptor.
+ * @return 0 on success, -1 on failure.
+ */
 int readFAT() {
     int e;
     e = lseek(fileSystemFD, FAT_REGION_START, SEEK_SET);
@@ -91,7 +123,10 @@ int readFAT() {
     return 0;
 }
 
-// Writes FAT from the global to the FD
+/**
+ * Writes the FAT into the global file descriptor
+ * @return 0 on success, -1 on failure
+ */
 int writeFAT() {
     int e;
     e = lseek(fileSystemFD, FAT_REGION_START, SEEK_SET);
@@ -108,22 +143,37 @@ int writeFAT() {
     return 0;
 }
 
+/**
+ * An entry in the root directory of the file system.
+ */
 struct Entry {
     char fileName[32];  // 32 bytes
     uint16_t index;     // 2 bytes
     uint16_t size;      // 2 bytes
 };
 
+/**
+ * The entire root directory of the file system
+ */
 struct RootDirectory {
     struct Entry directory[MAX_ENTRIES];
 } rootDirectory;
 
+/**
+ * A file descriptor which can be used to read/write to the file system.
+ */
 struct FilDes {
     struct Entry *entry;
     int mode;
     off_t ptr;
 };
 
+/**
+ * Updates the seek head of a file descriptor
+ * @param fd is the file descriptor.
+ * @param value is the offset to move it by
+ * @return 0 on success, -1 on failure.
+ */
 int fildesUpdateSeek(struct FilDes *fd, off_t value) {
     off_t n = fd->ptr + value;
     if (n < 0 || n > fd->entry->size) {
@@ -134,11 +184,17 @@ int fildesUpdateSeek(struct FilDes *fd, off_t value) {
     return 0;
 }
 
+/**
+ * Metadata struct for root directory operations
+ */
 struct RootDirectoryMetaData {
     struct FilDes fds[MAX_FILDES];   // For now u16 max number of fds
 } rootDirectoryMetaData;
 
-// Reads Root directory from FD into the global
+/**
+ * Reads root directory from global file descriptor
+ * @return 0 on success, -1 on failure.
+ */
 int readRootDirectory() {
     int e;
     e = lseek(fileSystemFD, ROOT_DIRECTORY_START, SEEK_SET);
@@ -155,7 +211,10 @@ int readRootDirectory() {
     return 0;
 }
 
-// Writes Root Directory from the global to the FD
+/**
+ * Writes root directory to global file descriptor
+ * @return 0 on success, -1 on failure.
+ */
 int writeRootDirectory() {
     int e;
     e = lseek(fileSystemFD, ROOT_DIRECTORY_START, SEEK_SET);
@@ -180,6 +239,11 @@ int copyReadBlock(void *bufDest, char *bufSrc, size_t pos, size_t remaining, siz
 
 int copyWriteBlock(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i);
 
+/**
+ * Find an entry in the root directory.
+ * @param name to check against
+ * @return pointer to struct with specified name, or NULL if it cannot be found.
+ */
 struct Entry *findEntry(const char *name) {
     struct Entry *entry = NULL;
     for (int i = 0; i < MAX_ENTRIES; i++) {
@@ -191,6 +255,12 @@ struct Entry *findEntry(const char *name) {
     return entry;
 }
 
+/**
+ * Read a block into buffer.
+ * @param block number to read
+ * @param buf is the buffer to write into
+ * @return 0 on success, -1 on failure
+ */
 int readBlock(int block, char *buf) {
     int e;
     if (!mounted) {
@@ -217,35 +287,38 @@ int readBlock(int block, char *buf) {
     return 0;
 }
 
+/**
+ * Write a block into buffer.
+ * @param block number to write
+ * @param buf is the buffer to read from
+ * @return 0 on success, -1 on failure
+ */
 int writeBlock(int block, char *buf) {
     int e;
     if (!mounted) {
         perror("not mounted");
         return -1;
     }
-//    fs_visualise();
     if (block < 0 || block > MAX_BLOCKS) {     // Range is 0..MAX_BLOCKS
         perror("index out of bounds");
         return -1;
     }
-//    fs_visualise();
-
     e = lseek(fileSystemFD, DATA_REGION_START + (block * BLOCK_SIZE), SEEK_SET);
     if (e == -1) {
         perror("could not seek to block");
         return -1;
     }
-//    fs_visualise();
-
     e = write(fileSystemFD, buf, BLOCK_SIZE);
     if (e == -1) {
         perror("could not write to fs");
         return -1;
     }
-//    fs_visualise();
     return 0;
 }
 
+/**
+ * Prints a visualisation of the file system. Handy for debugging!
+ */
 void fs_visualise() {
     printf("FD: %u\n", fileSystemFD);
     printf("VBR: ");
@@ -276,6 +349,11 @@ void fs_visualise() {
     printf("\n");
 }
 
+/**
+ * Initialise a file system.
+ * @param store_name is the name to write the file system as.
+ * @return 0 on success, -1 on failure
+ */
 int make_fs(char *store_name) {
     int error;
 
@@ -320,6 +398,11 @@ int make_fs(char *store_name) {
     return 0;
 }
 
+/**
+ * Mount a file system, readying it for use.
+ * @param store_name is the name of the file system
+ * @return 0 on success, -1 on failure
+ */
 int mount_fs(char *store_name) {
     int e;
 
@@ -356,6 +439,10 @@ int mount_fs(char *store_name) {
     return 0;
 }
 
+/**
+ * Synchronise the file system, making sure all metadata is written back to the file.
+ * @return 0 on success, -1 on failure
+ */
 int sync_fs() {
     int e;
 
@@ -374,6 +461,11 @@ int sync_fs() {
     return 0;
 }
 
+/**
+ * Unmounts the file system, cleaning up any metadata.
+ * It is undefined behaviour to use any open file descriptors after the file system has been unmounted.
+ * @return 0 on success, -1 on failure
+ */
 int umount_fs() {
     int e;
     e = sync_fs();
@@ -399,8 +491,14 @@ int umount_fs() {
     return 0;
 }
 
+/**
+ * Create a file on the file system.
+ * @param name of the file to be created. If the file already exists, it will be deleted.
+ * @return 0 on success, -1 on failure.
+ */
 int fs_create(char *name) {
     int e;
+
     if (strlen(name) + 1 > 32) {
         perror("file name exceeds length limit");
         return -1;
@@ -457,6 +555,11 @@ int fs_create(char *name) {
     return fd;
 }
 
+/**
+ * Delete a file from the file system.
+ * @param name of the file to delete
+ * @return 0 on success, -1 on failure.
+ */
 int fs_delete(char *name) {
     int e;
     // Find the file
@@ -477,11 +580,11 @@ int fs_delete(char *name) {
     // If not, we can nuke it.
     char blank[BLOCK_SIZE];
     memset(blank, 0, BLOCK_SIZE);
-
     int block = entry->index;
 
     do {
         e = writeBlock(block, blank);
+
         if (e == -1) {
             perror("could not write to block");
             return -1;
@@ -500,6 +603,12 @@ int fs_delete(char *name) {
     return 0;
 }
 
+/**
+ * Open a file in the file system.
+ * @param name of the file
+ * @param mode of opening (0 for read, 1 for write)
+ * @return file descriptor on success, -1 on failure.
+ */
 int fs_open(char *name, int mode) {
     if (mode != 0 && mode != 1) {
         perror("invalid mode");
@@ -535,9 +644,15 @@ int fs_open(char *name, int mode) {
     return fd;
 }
 
+/**
+ * Close a file descriptor
+ * @param fildes is the file descriptor to close
+ * @return 0 on success, -1 on failure
+ */
 int fs_close(int fildes) {
     // Check if FD exists
     struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
+
     if (fd->entry == NULL) {
         perror("fd does not exist");
         return -1;
@@ -551,12 +666,25 @@ int fs_close(int fildes) {
     return 0;
 }
 
+/**
+ * Calculate the number of blocks required
+ * @param nbyte is the number of bytes to read/write
+ * @return number of blocks required
+ */
 size_t blocksRequired(size_t nbyte) {
     return (nbyte + BLOCK_SIZE - 1) / BLOCK_SIZE;
 }
 
+/**
+ * Read from a file descriptor
+ * @param fildes is the file descriptor
+ * @param buf is the buffer to write into
+ * @param nbyte is the number of bytes to read
+ * @return 0 on success, -1 on failure
+ */
 int fs_read(int fildes, void *buf, size_t nbyte) {
     int e;
+
     struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
     if (fd->entry == NULL) {
         perror("fd does not exist");
@@ -567,22 +695,18 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
     int previousBlock;
     int currentBlock = fd->entry->index;
     int seeker = 0;
-
     setupSeeker(fd, &previousBlock, &currentBlock, &seeker);
-
     size_t blocks = blocksRequired(nbyte);
-
-    // set up tracking pointers
-    size_t pos = 0;
-    size_t remaining = nbyte;
-
-    size_t offset = (size_t) (fd->ptr - seeker);
 
     // buffer
     char blockBuffer[BLOCK_SIZE];
+    size_t pos = 0;
+    size_t remaining = nbyte;
+    size_t offset = (size_t) (fd->ptr - seeker);
 
     for (size_t i = 0; i < blocks; i++) {
         int diff;
+
         e = readBlock(currentBlock, blockBuffer);
         if (e == -1) {
             perror("could not read block");
@@ -590,44 +714,49 @@ int fs_read(int fildes, void *buf, size_t nbyte) {
         }
 
         diff = copyReadBlock(buf, blockBuffer, pos, remaining, offset, i);
-
         pos += diff;
         remaining -= diff;
-//        printf("%u: %s\n", currentBlock, blockBuffer);
         currentBlock = getFATValue(currentBlock);
     }
     return 0;
 }
 
+/**
+ * Copy a block into a buffer
+ * @param bufDest is the buffer destination
+ * @param bufSrc is the buffer source
+ * @param pos is the position on the source to offset from
+ * @param remaining number of bytes to copy
+ * @param offset offset alignment for the first block
+ * @param i block number
+ * @return number of bytes written
+ */
 int copyReadBlock(void *bufDest, char *bufSrc, size_t pos, size_t remaining, size_t offset, size_t i) {
     int diff;
     if (remaining < BLOCK_SIZE) {
-//            printf("a");
         // <8 bytes remaining, can't copy all bytes
         memcpy(bufDest + pos, bufSrc, remaining);
-
-        // advance pointers
         diff = (BLOCK_SIZE - remaining);
     } else if (i == 0 && offset < BLOCK_SIZE) {
-//            printf("b");
         // starting block may not be aligned, copy with offset into buffer
         memcpy(bufDest + pos, bufSrc + offset, BLOCK_SIZE - offset);
-
-        // advance pointers
         diff = (BLOCK_SIZE - offset);
     } else {
-//            printf("c");
         // enough bytes
         memcpy(bufDest + pos, bufSrc, BLOCK_SIZE);
-
-        // advance pointers
         diff = BLOCK_SIZE;
 
     }
     return diff;
 }
 
-
+/**
+ * Write to a file descriptor
+ * @param fildes is the file descriptor
+ * @param buf is the buffer to read from
+ * @param nbyte is the number of bytes to write
+ * @return 0 on success, -1 on failure
+ */
 int fs_write(int fildes, void *buf, size_t nbyte) {
     int e;
     struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
@@ -681,13 +810,11 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
     char blockBuffer[BLOCK_SIZE];
     size_t pos = 0;
     size_t remaining = nbyte;
-
     size_t offset = (size_t) (fd->ptr - seeker);
 
     // for each block
     for (size_t i = 0; i < blocks; i++) {
         int diff;
-
         // copy buffer
         e = readBlock(currentBlock, blockBuffer);
         if (e == -1) {
@@ -697,8 +824,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
 
         if (getFATValue(currentBlock) == FREE_BLOCK) {
             countSize = true;
-        }
-        else if (getFATValue(currentBlock) == END_BLOCK) {
+        } else if (getFATValue(currentBlock) == END_BLOCK) {
             // if block is end, then count non-zeros
             countSize = true;
             if (i != 0) {
@@ -712,21 +838,23 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
         }
 
         diff = copyWriteBlock(buf, blockBuffer, pos, remaining, offset, i);
-
         fd->ptr += diff;
         pos += diff;
         remaining -= diff;
+
         if (countSize) {
             sizeDifference += diff;
         }
-//        printf("\n%u, %d: %s (sd %u)\n", currentBlock, diff, blockBuffer, sizeDifference);
+
         e = writeBlock(currentBlock, blockBuffer);
+
         if (e == -1) {
             perror("could not write to block");
             return -1;
         }
 
         previousBlock = currentBlock;
+
         // find next free block
         if (getFATValue(currentBlock) == FREE_BLOCK || getFATValue(currentBlock) == END_BLOCK) {
             currentBlock = findNextFreeBlockExclude(previousBlock);
@@ -753,44 +881,49 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
     fd->entry->size += sizeDifference;
 
     return 0;
-
 }
 
+/**
+ * Copy a buffer into a block
+ * @param bufDest is the buffer destination
+ * @param bufSrc is the buffer source
+ * @param pos is the position on the source to offset from
+ * @param remaining number of bytes to copy
+ * @param offset alignment for the first block
+ * @param i is the block number
+ * @return number of bytes written
+ */
 int copyWriteBlock(void *bufSrc, void *bufDest, size_t pos, size_t remaining, size_t offset, size_t i) {
     int diff;
     if (remaining < BLOCK_SIZE) {
-//            printf("a");
         // <8 bytes remaining, can't copy all bytes
         memcpy(bufDest, bufSrc + pos, remaining);
-
-        // advance pointers
         diff = remaining;
     } else if (i == 0 && offset < BLOCK_SIZE) {
-//            printf("b - offset %zu", offset);
         // starting block may not be aligned, copy with offset into buffer
         memcpy(bufDest + offset, bufSrc + pos, BLOCK_SIZE - offset);
-
-        // advance pointers
         diff = (BLOCK_SIZE - offset);
     } else {
-//            printf("c");
         // enough bytes
         memcpy(bufDest, bufSrc + pos, BLOCK_SIZE);
-
-        // advance pointers
         diff = BLOCK_SIZE;
     }
     return diff;
 }
 
-
+/**
+ * Set up the seeker for reading and writing
+ * @param fd is the file directory
+ * @param previousBlock is the previous block in the chain
+ * @param currentBlock is the current block
+ * @param seeker is the location of the pointer
+ */
 void setupSeeker(const struct FilDes *fd, int *previousBlock, int *currentBlock, int *seeker) {
     while (true) {
         if (fd->ptr - (*seeker) < BLOCK_SIZE) {
             // Right place to start!
             break;
         }
-
         // Advance to next
         (*previousBlock) = (*currentBlock);
         (*currentBlock) = getFATValue((*currentBlock));
@@ -798,24 +931,31 @@ void setupSeeker(const struct FilDes *fd, int *previousBlock, int *currentBlock,
     }
 }
 
+/**
+ * Seek a file descriptor
+ * @param fildes is the file descriptor
+ * @param offset is the number of bytes to offset from the current pointer
+ * @return 0 on success, -1 on failure
+ */
 int fs_lseek(int fildes, off_t offset) {
     int e;
-
     struct FilDes *fd = &rootDirectoryMetaData.fds[fildes];
     if (fd->entry == NULL) {
         perror("fd does not exist");
         return -1;
     }
-
-//    printf("> %ld :%ldu\n", fd->ptr, offset);
     e = fildesUpdateSeek(fd, offset);
     if (e == -1) {
         return -1;
     }
-
     return 0;
 }
 
+/**
+ * Check size of a file in the file system
+ * @param name of the file to check
+ * @return size of the file on success, -1 on failure
+ */
 int fs_filesize(char *name) {
     struct Entry *entry = findEntry(name);
     if (entry == NULL) {
