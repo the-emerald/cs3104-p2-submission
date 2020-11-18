@@ -866,6 +866,7 @@ int fs_write(int fildes, void *buf, size_t nbyte) {
                 perror("out of free space");
                 // out of space. to make sure the FS is still usable, bail out and set this block to 0xFF
                 setFATValue(previousBlock, END_BLOCK);
+                fd->entry->size += sizeDifference;
                 return -1;
             }
         } else {
