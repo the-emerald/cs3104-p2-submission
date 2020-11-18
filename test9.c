@@ -10,6 +10,11 @@
 int main() {
     int e;
     printf("Test 9: Failing 2\n");
+    e = umount_fs();
+    if (e == -1) {
+        printf("- Attempted to unmounted a file system that hasn't been mounted!\n");
+    }
+
     e = make_fs("test9.f8");
     if (e == -1) {
         perror("could not make fs");
@@ -47,6 +52,20 @@ int main() {
     if (e == -1) {
         printf("- Could not seek -99 in %u\n", fd);
     }
+
+    e = fs_lseek(fd, -1 * sizeof(sampleContent));
+    if (e == -1) {
+        return -1;
+    }
+
+    char* oversized = calloc(sizeof(char), sizeof(sampleContent) + 10);
+
+    e = fs_read(fd, oversized, sizeof(sampleContent) + 10);
+    if (e == -1) {
+        printf("- Could not read over size of file\n");
+    }
+
+    printf("%s\n", oversized);
 
     e = umount_fs();
     if (e == -1) {

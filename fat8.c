@@ -468,6 +468,10 @@ int sync_fs() {
  */
 int umount_fs() {
     int e;
+    if (!mounted) {
+        perror("nothing was mounted!");
+        return -1;
+    }
     e = sync_fs();
     if (e == -1) {
         return -1;
